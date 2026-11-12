@@ -1,6 +1,7 @@
 /** Real independent local Gate B, one real protocol lease reused, zero execution. */
 import { test, expect } from "@playwright/test";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync } from "node:fs";
+import { publishEvidenceFile as writeFileSync } from "../tests/diagnostic-safety.mjs";
 import { createRun, expectSavedRun, post, setupOrchestration, sqlRun, zeroGeneration } from "../tests/orchestration-setup";
 import { jsonGet, reloadProject, testCommand } from "../tests/architect-preflight";
 import { createWorkspace, signout, signup } from "../tests/helpers";

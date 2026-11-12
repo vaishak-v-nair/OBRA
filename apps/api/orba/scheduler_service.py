@@ -27,6 +27,7 @@ from orba.scheduler_models import (
 from orba.scheduler_schemas import (
     ControlDetails,
     DispatchRead,
+    ExecutionHandoffManifest,
     HandoffManifest,
     SchedulerPolicy,
     SchedulerRead,
@@ -84,8 +85,12 @@ def lock_run(db, run_id):
     )
 
 
-def source_current(db, run):
-    if run.status != "awaiting_executor":
+def source_current(db, run, *, allow_paused=False):
+    if run.status not in (
+        {"awaiting_executor", "pause_requested", "paused"}
+        if allow_paused
+        else {"awaiting_executor"}
+    ):
         conflict("run_not_dispatchable", "This run is not dispatchable. Refresh its saved state.")
     materialized(db, run)
     project = db.get(Project, run.project_id)
@@ -199,7 +204,9 @@ def authenticate(db, token, *, activity=False, lock=False):
     return worker, credential
 
 
-def publication_guard(db, token, *, run=None, capability=None, ownership_deadline=None):
+def publication_guard(
+    db, token, *, run=None, capability=None, ownership_deadline=None, admission_task=None
+):
     """Linearize admission at a fresh DB clock after all publication-write waits.
 
     Flush every tentative mutation first. Current worker/credential rows are then
@@ -208,9 +215,28 @@ def publication_guard(db, token, *, run=None, capability=None, ownership_deadlin
     after this guard. Later HTTP delivery is not this authorization instant.
     """
     db.flush()
+    if admission_task is not None:
+        from orba.delivery_service import execution_context
+        from orba.human_control_service import admission_context
+
+        admission = admission_context(db, run, admission_task)
+        execution = execution_context(db, run, admission_task)
     worker, credential = authenticate(db, token, lock=True)
     moment = db_now(db)
     check_credential(worker, credential, token, moment)
+    if admission_task is not None:
+        from orba.human_control_service import assert_admission
+
+        assert_admission(run, admission_task, admission, moment)
+        if worker.worker_type == "implementation_cli":
+            from orba.delivery_service import assert_execution
+
+            assert_execution(execution, run, moment)
+        elif execution[0] is not None:
+            conflict(
+                "execution_worker_required",
+                "This task requires its separately authorized execution worker.",
+            )
     if run is not None and not worker_scope(worker, run):
         raise HTTPException(404, "Run not found.")
     if capability is not None and capability not in worker.capabilities:
@@ -258,7 +284,7 @@ def provision(db, payload):
         display_name=payload.display_name,
         capabilities=payload.capabilities,
         max_leases=payload.max_leases,
-        worker_type="protocol_only",
+        worker_type=payload.worker_type,
         enabled=True,
         credential_version=1,
         created_at=moment,
@@ -279,6 +305,8 @@ def worker_scope(worker, run):
 
 
 def worker_matches(db, task, run, policy, moment):
+    from orba.delivery_service import worker_can_target
+
     workers = db.scalars(
         select(WorkerIdentity)
         .where(
@@ -292,6 +320,7 @@ def worker_matches(db, task, run, policy, moment):
     for worker in workers:
         if (
             worker_scope(worker, run)
+            and worker_can_target(db, worker, task)
             and task.definition["category"] in worker.capabilities
             and db.scalar(
                 select(WorkerCredential.id).where(
@@ -340,6 +369,10 @@ def end_lease(db, run, dispatch, lease, policy, state, reason):
             dispatch=dispatch,
             reason=reason,
         )
+    if acknowledged:
+        from orba.human_control_service import reconcile_lease
+
+        reconcile_lease(db, run, dispatch, lease, reason)
 
 
 def recover(db, policy, *, run_id=None, worker_id=None, lease_id=None):
@@ -350,7 +383,8 @@ def recover(db, policy, *, run_id=None, worker_id=None, lease_id=None):
         query = query.where(TaskLease.worker_id == worker_id)
     if lease_id is not None:
         query = query.where(TaskLease.id == lease_id)
-    for lease in db.scalars(query.order_by(TaskLease.id)).all():
+    relevant_leases = db.scalars(query.order_by(TaskLease.id)).all()
+    for lease in relevant_leases:
         run = lock_run(db, lease.run_id)
         moment = db_now(db)
         credential = db.get(WorkerCredential, lease.credential_id)
@@ -381,6 +415,25 @@ def recover(db, policy, *, run_id=None, worker_id=None, lease_id=None):
                 if lease.state == "claimed"
                 else "lease_deadline",
             )
+    from orba.human_control_service import expire_approvals, settle_pause
+
+    if run_id is not None:
+        runs = [lock_run(db, run_id)]
+    elif worker_id is not None or lease_id is not None:
+        runs = [
+            lock_run(db, ident)
+            for ident in sorted({item.run_id for item in relevant_leases}, key=str)
+        ]
+    else:
+        ids = db.scalars(
+            select(OrchestrationRun.id)
+            .where(OrchestrationRun.status.in_(("awaiting_executor", "pause_requested")))
+            .order_by(OrchestrationRun.id)
+        ).all()
+        runs = [lock_run(db, ident) for ident in ids]
+    for row in runs:
+        expire_approvals(db, row)
+        settle_pause(db, row)
 
 
 def deterministic_tasks(db):
@@ -433,6 +486,9 @@ def tick(engine, policy, process_id):
             valid = True
             try:
                 source_current(db, run)
+                from orba.human_control_service import admission_context, assert_admission
+
+                assert_admission(run, task, admission_context(db, run, task), db_now(db))
             except (HTTPException, PMError):
                 valid = False
             if not valid or not worker_matches(db, task, run, policy, db_now(db)):
@@ -467,6 +523,9 @@ def tick(engine, policy, process_id):
                 continue
             try:
                 source_current(db, run)
+                from orba.human_control_service import admission_context, assert_admission
+
+                assert_admission(run, task, admission_context(db, run, task), db_now(db))
             except (HTTPException, PMError):
                 continue
             moment = db_now(db)
@@ -511,6 +570,8 @@ def tick(engine, policy, process_id):
 
 
 def manifest_for(db, run, task, dispatch, lease):
+    from orba.delivery_service import spec_for_task
+
     handoff_id = uuid4()
     value = {
         "contract_version": 1,
@@ -550,11 +611,22 @@ def manifest_for(db, run, task, dispatch, lease):
         "max_expires_at": lease.max_expires_at.isoformat(),
         "execution_policy": "protocol_only_no_execution",
     }
+    worker = db.get(WorkerIdentity, lease.worker_id)
+    model = HandoffManifest
+    if worker.worker_type == "implementation_cli":
+        spec = spec_for_task(db, task.id)
+        value.update(
+            contract_version=2,
+            execution_policy="python_cli_stdio_v1",
+            execution_spec_id=str(spec.id),
+            execution_spec_hash=spec.spec_hash,
+        )
+        model = ExecutionHandoffManifest
     # Canonicalize the typed wire representation first (including UTC timestamps).
     value["checksum"] = "0" * 64
-    normalized = HandoffManifest.model_validate(value).model_dump(mode="json")
+    normalized = model.model_validate(value).model_dump(mode="json")
     normalized["checksum"] = checksum({k: v for k, v in normalized.items() if k != "checksum"})
-    manifest = HandoffManifest.model_validate(normalized)
+    manifest = model.model_validate(normalized)
     record = HandoffRecord(
         id=handoff_id,
         lease_id=lease.id,
@@ -577,19 +649,32 @@ def handoff_read(db, lease):
         )
     return {
         "lease": lease_read(lease),
-        "manifest": HandoffManifest.model_validate(record.manifest).model_dump(mode="json"),
+        "manifest": (
+            ExecutionHandoffManifest
+            if record.manifest.get("contract_version") == 2
+            else HandoffManifest
+        )
+        .model_validate(record.manifest)
+        .model_dump(mode="json"),
         "execution_performed": False,
     }
 
 
 def claim(engine, policy, token, payload):
+    from orba.delivery_service import worker_can_target
+    from orba.human_control_service import admission_context, admission_record, assert_admission
+
     with phase(engine) as db:
         authenticate(db, token)
         coordination(db, policy)
         # Do not dirty/implicitly lock a worker before workspace/project/run locks.
         worker, credential = authenticate(db, token)
         recover(db, policy, worker_id=worker.id)
-        request_hash = checksum(payload.model_dump(mode="json"))
+        # Preserve historical two-field hashes byte-for-byte when task is absent.
+        inputs = payload.model_dump(mode="json")
+        if payload.task_id is None:
+            inputs.pop("task_id")
+        request_hash = checksum(inputs)
         prior = db.scalar(
             select(ClaimRequest).where(
                 ClaimRequest.worker_id == worker.id, ClaimRequest.request_id == payload.request_id
@@ -603,6 +688,9 @@ def claim(engine, policy, token, payload):
                 )
             lease = db.get(TaskLease, prior.lease_id)
             run = lock_run(db, lease.run_id)
+            task = db.get(OrchestrationTask, lease.task_id)
+            context = admission_context(db, run, task)
+            assert_admission(run, task, context, db_now(db))
             worker, credential = authenticate(db, token, activity=True, lock=True)
             if lease.state not in ACTIVE or lease.credential_id != credential.id:
                 conflict(
@@ -632,7 +720,9 @@ def claim(engine, policy, token, payload):
                 if (
                     not worker_scope(worker, run)
                     or (payload.run_id and run.id != payload.run_id)
+                    or (payload.task_id and task.id != payload.task_id)
                     or task.definition["category"] not in worker.capabilities
+                    or not worker_can_target(db, worker, task)
                 ):
                     continue
                 dispatch = db.scalar(
@@ -644,6 +734,8 @@ def claim(engine, policy, token, payload):
                     continue
                 run = lock_run(db, run.id)
                 source_current(db, run)
+                context = admission_context(db, run, task)
+                assert_admission(run, task, context, db_now(db))
                 worker, credential = authenticate(db, token, activity=True, lock=True)
                 if not worker_scope(worker, run):
                     raise HTTPException(404, "Run not found.")
@@ -674,6 +766,7 @@ def claim(engine, policy, token, payload):
                 )
                 db.add(lease)
                 db.flush()
+                admission_record(db, run, task, lease, context)
                 manifest_for(db, run, task, dispatch, lease)
                 db.add(
                     ClaimRequest(
@@ -716,6 +809,7 @@ def claim(engine, policy, token, payload):
                 if result
                 else None
             ),
+            admission_task=task if result else None,
         )
     return result, created
 
@@ -752,6 +846,8 @@ def claim_recovery(engine, policy, token, request_id):
 
 
 def lease_operation(engine, policy, token, lease_id, payload, operation):
+    from orba.human_control_service import admission_context, assert_admission
+
     error = None
     with phase(engine) as db:
         authenticate(db, token)
@@ -761,6 +857,9 @@ def lease_operation(engine, policy, token, lease_id, payload, operation):
         if not lease or lease.worker_id != worker.id:
             raise HTTPException(404, "Lease not found.")
         run = lock_run(db, lease.run_id)
+        task = db.get(OrchestrationTask, lease.task_id)
+        initial_ack = operation == "acknowledge" and lease.state == "claimed"
+        admission = admission_context(db, run, task) if initial_ack else None
         worker, credential = authenticate(db, token, activity=True, lock=True)
         dispatch = db.get(TaskDispatch, lease.dispatch_id)
         recover(db, policy, lease_id=lease.id)
@@ -774,13 +873,17 @@ def lease_operation(engine, policy, token, lease_id, payload, operation):
             lease.state in ACTIVE
             and lease.credential_id == credential.id
             and lease.fence_epoch == dispatch.fence_epoch == payload.fence_epoch
-            and run.status == "awaiting_executor"
+            and (
+                run.status == "awaiting_executor"
+                or (run.status == "pause_requested" and lease.state == "acknowledged")
+            )
             and record.checksum == payload.manifest_checksum
-            and payload.contract_version == 1
+            and payload.contract_version == record.manifest["contract_version"]
         )
-        if valid and operation == "acknowledge":
+        if valid and initial_ack:
             try:
                 source_current(db, run)
+                assert_admission(run, task, admission, db_now(db))
             except (HTTPException, PMError):
                 valid = False
         if not valid:
@@ -859,6 +962,7 @@ def lease_operation(engine, policy, token, lease_id, payload, operation):
             token,
             run=run,
             ownership_deadline=ownership_deadline if not error and operation != "release" else None,
+            admission_task=task if not error and initial_ack else None,
         )
     if error:
         raise HTTPException(*error)

@@ -1,6 +1,6 @@
 /** Real auth/API/PostgreSQL. Controlled transport barriers/errors are labeled below. */
 import { test, expect, type Page, type Route } from "@playwright/test";
-import { writeFileSync } from "node:fs";
+import { publishEvidenceFile as writeFileSync } from "../tests/diagnostic-safety.mjs";
 import { architectBoundary } from "../tests/architect-boundary";
 import { approveDraft, architectPreflight, createProject, expectNoGenerationRecords, expectPlan, expectProject, jsonGet, observeRoutes, preflightProof, prepareDraft, reloadProject, sqlSource, testCommand, type PreflightProof } from "../tests/architect-preflight";
 import { createWorkspace, nav, signup } from "../tests/helpers";

@@ -1,0 +1,120 @@
+# App host only. No execution worker or Docker socket belongs on this host.
+name: orba-alpha
+x-runtime: &runtime
+  init: true
+  restart: unless-stopped
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  tmpfs: ["/tmp:rw,nosuid,nodev,noexec,size=32m"]
+  pids_limit: 128
+  mem_limit: 768m
+  cpus: 1.0
+  stop_grace_period: 30s
+x-api: &api
+  <<: *runtime
+  image: orba-alpha-api:local
+  build:
+    context: ../..
+    dockerfile: infra/private-alpha/api.Dockerfile
+  environment: &settings
+    ORBA_DEPLOYMENT_MODE: private_alpha
+    WEB_ORIGIN: ${ORBA_ORIGIN:?Set an exact private HTTPS origin}
+    COOKIE_SECURE: "true"
+    REGISTRATION_ENABLED: "false"
+    ARTIFACT_DOWNLOAD_DAYS: ${ORBA_ARTIFACT_DOWNLOAD_DAYS:-30}
+    DATABASE_URL_FILE: /run/secrets/database_url
+    ORBA_PM_MODEL: ${ORBA_PM_MODEL:-}
+    ORBA_ARCHITECT_MODEL: ${ORBA_ARCHITECT_MODEL:-}
+    ORBA_IMPLEMENTATION_MODEL: ${ORBA_IMPLEMENTATION_MODEL:-}
+    ORBA_PM_API_KEY_FILE: /run/secrets/model_key
+    ORBA_IMPLEMENTATION_API_KEY_FILE: /run/secrets/implementation_key
+  secrets: [database_url, model_key, implementation_key]
+  networks: [data, backend, egress]
+services:
+  postgres:
+    image: postgres@sha256:77f585114c32fbca283dc835b0596f4e52b51b4c6662d7810b2f4084f60a1873
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: orba_owner
+      POSTGRES_DB: ${ORBA_DB_NAME:-orba_alpha}
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_owner_password
+    secrets: [db_owner_password]
+    volumes: [database:/var/lib/postgresql]
+    # Dedicated worker connects only through an authenticated encrypted host tunnel.
+    ports: ["127.0.0.1:${ORBA_DB_TUNNEL_PORT:-55432}:5432"]
+    networks: [data, operator]
+    healthcheck:
+      test: [CMD-SHELL, "pg_isready -U orba_owner -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+    mem_limit: 512m
+    cpus: 1.0
+    pids_limit: 128
+  api:
+    <<: *api
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, python, -c, "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/ready',timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  scheduler:
+    <<: *api
+    environment:
+      <<: *settings
+      DATABASE_URL_FILE: /run/secrets/scheduler_url
+    secrets: [scheduler_url, model_key, implementation_key]
+    command: [python, -m, scripts.scheduler, --ticks, "1000", --interval, "5"]
+    depends_on:
+      api: {condition: service_healthy}
+    networks: [data]
+  web:
+    <<: *runtime
+    image: orba-alpha-web:local
+    build:
+      context: ../..
+      dockerfile: infra/private-alpha/web.Dockerfile
+    environment:
+      API_URL: http://api:8000
+    depends_on:
+      api: {condition: service_healthy}
+    networks: [backend, ingress]
+    healthcheck:
+      test: [CMD, node, -e, "fetch('http://127.0.0.1:3000/signin').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  edge:
+    <<: *runtime
+    image: caddy@sha256:78bd35025c7ba85961dd149ae670315129954e77abe2383ac47c89106b35ade9
+    user: "65532:65532"
+    environment:
+      ORBA_SITE: ${ORBA_ORIGIN}
+      XDG_DATA_HOME: /tmp/data
+      XDG_CONFIG_HOME: /tmp/config
+    volumes: [./Caddyfile:/etc/caddy/Caddyfile:ro]
+    secrets: [tls_cert, tls_key]
+    ports: ["${ORBA_BIND_IP:-127.0.0.1}:${ORBA_HTTPS_PORT:-8443}:8443"]
+    command: [caddy, run, --config, /etc/caddy/Caddyfile, --adapter, caddyfile]
+    depends_on:
+      web: {condition: service_healthy}
+    networks: [ingress]
+secrets:
+  db_owner_password: {file: "${ORBA_SECRETS_DIR:?Use a protected external directory}/db-owner-password"}
+  database_url: {file: "${ORBA_SECRETS_DIR}/api-container-database-url"}
+  scheduler_url: {file: "${ORBA_SECRETS_DIR}/scheduler-container-database-url"}
+  model_key: {file: "${ORBA_SECRETS_DIR}/planning-model-key"}
+  implementation_key: {file: "${ORBA_SECRETS_DIR}/implementation-model-key"}
+  tls_cert: {file: "${ORBA_SECRETS_DIR}/tls-cert.pem"}
+  tls_key: {file: "${ORBA_SECRETS_DIR}/tls-key.pem"}
+volumes:
+  database:
+networks:
+  operator:
+  egress:
+  ingress:
+  backend: {internal: true}
+  data: {internal: true}

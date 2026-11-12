@@ -2,7 +2,7 @@
 import {defineConfig,devices} from "@playwright/test";
 export default defineConfig({
   testDir:"./tests-controlled",workers:1,retries:0,forbidOnly:true,timeout:60000,
-  reporter:process.env.PLAYWRIGHT_JSON_OUTPUT_NAME ? [["list"],["json"]] : "list",
+  reporter: "./tests/safe-reporter.ts",
   use:{baseURL:"http://localhost:3001",trace:"off",screenshot:"off"},
   projects:[
     {name:"chromium",use:{...devices["Desktop Chrome"]}},

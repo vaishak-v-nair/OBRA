@@ -3,7 +3,7 @@ if(process.env.ORBA_LIVE_OPT_IN!=="1")throw new Error("BLOCKED: explicit live op
 execFileSync("uv",["run","--directory","../api","python","-m","scripts.verification","live-preflight"],{stdio:"pipe"});
 import {defineConfig,devices} from "@playwright/test";
 export default defineConfig({
-  testDir:"./tests-live",workers:1,retries:0,forbidOnly:true,reporter:process.env.PLAYWRIGHT_JSON_OUTPUT_NAME ? [["list"],["json"]] : "list",timeout:300000,
+  testDir:"./tests-live",workers:1,retries:0,forbidOnly:true,reporter:"./tests/safe-reporter.ts",timeout:300000,
   use:{baseURL:"http://localhost:3001",trace:"off",screenshot:"off",actionTimeout:15000},
   projects:[{name:"chromium-live",use:{...devices["Desktop Chrome"]}}],
   webServer:[

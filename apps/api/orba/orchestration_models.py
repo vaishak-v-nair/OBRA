@@ -18,6 +18,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from orba.db import Base
+from orba.human_control_contract import RUN_STATES
 from orba.scheduler_models import EVENT_CHECK
 
 
@@ -42,7 +43,7 @@ class OrchestrationRun(Base):
             name="fk_orch_architecture",
         ),
         CheckConstraint(
-            "status IN ('created','awaiting_executor','cancelled')", name="orch_status"
+            "status IN (" + ",".join(repr(state) for state in RUN_STATES) + ")", name="orch_status"
         ),
         CheckConstraint("revision > 0 AND last_event_sequence >= 0", name="orch_counters"),
         CheckConstraint(
@@ -171,6 +172,7 @@ class OrchestrationDependency(Base):
 class OrchestrationEvent(Base):
     __tablename__ = "orchestration_events"
     __table_args__ = (
+        UniqueConstraint("id", "run_id", "project_id", "task_id", name="uq_orch_event_task_scope"),
         UniqueConstraint("run_id", "sequence", name="uq_orch_event_sequence"),
         ForeignKeyConstraint(
             ["run_id", "project_id"],

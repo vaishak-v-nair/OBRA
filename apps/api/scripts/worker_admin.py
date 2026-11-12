@@ -118,6 +118,9 @@ def main():
     add.add_argument("--name", required=True)
     add.add_argument("--capability", action="append", required=True)
     add.add_argument("--capacity", type=int, default=1)
+    add.add_argument(
+        "--worker-type", choices=["protocol_only", "implementation_cli"], default="protocol_only"
+    )
     add.add_argument("--credential-file", type=Path, required=True)
     for action in ("rotate", "revoke", "disable"):
         command = sub.add_parser(action)
@@ -138,6 +141,7 @@ def main():
                         display_name=args.name,
                         capabilities=args.capability,
                         max_leases=args.capacity,
+                        worker_type=args.worker_type,
                     ),
                 )
             else:

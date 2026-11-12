@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { completeJsonRead } from "@/lib/complete-json-read.mjs";
 
 export const dynamic = "force-dynamic";
 async function proxy(request: NextRequest, context: { params: Promise<{ path: string[] }> }) {
@@ -6,13 +7,19 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
   if (path.some((segment) => !/^[a-zA-Z0-9_-]+$/.test(segment))) return new Response(null, { status: 400 });
   const upstream = new URL(`/api/v1/${path.join("/")}${request.nextUrl.search}`, process.env.API_URL ?? "http://127.0.0.1:8000");
   const pm = path[0] === "projects" && ["pm-runs", "pm-plans", "architect-runs", "architectures"].includes(path[2]);
+  const savedPlanRead = request.method === "GET" && path[0] === "projects" && path[2] === "pm-plans" && path.length === 4;
+  const suppliedId = request.headers.get("x-orba-request-id") ?? "";
+  const requestId = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(suppliedId) ? suppliedId.toLowerCase() : crypto.randomUUID();
   const headers = new Headers();
+  headers.set("x-orba-request-id", requestId);
   for (const name of ["cookie", "content-type", "origin", "x-csrf-token"]) {
     const value = request.headers.get(name); if (value) headers.set(name, value);
   }
   const started=performance.now();
   let upstreamDeadline:AbortSignal|undefined;
   let dispatched=false;
+  let upstreamStatus: number | null = null;
+  let readStage = "upstream_connect";
   try {
     let body: string | undefined;
     if (!["GET", "HEAD"].includes(request.method)) {
@@ -36,11 +43,25 @@ async function proxy(request: NextRequest, context: { params: Promise<{ path: st
     const response = await fetch(upstream, { method: request.method, headers,
       body,
       cache: "no-store", redirect: "manual", signal: AbortSignal.any([upstreamDeadline,request.signal]) });
+    upstreamStatus = response.status;
+    readStage = "response_body";
+    let responseBody: BodyInit | null = response.status === 204 ? null : response.body;
+    if (savedPlanRead && response.status !== 204) {
+      console.info(JSON.stringify({ event: "saved_plan_read", request_id: requestId, stage: "upstream_headers", method: "GET", route: "/api/v1/projects/:project/pm-plans/:plan", status: response.status, elapsed_ms: Math.round(performance.now()-started), automatic_retries: 0 }));
+      responseBody = await completeJsonRead(response);
+      console.info(JSON.stringify({ event: "saved_plan_read", request_id: requestId, stage: "body_complete", method: "GET", route: "/api/v1/projects/:project/pm-plans/:plan", status: response.status, elapsed_ms: Math.round(performance.now()-started), automatic_retries: 0 }));
+    }
     const outgoing = new Headers({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
-    for (const name of ["content-type", "retry-after"]) { const value = response.headers.get(name); if (value) outgoing.set(name, value); }
+    outgoing.set("X-Orba-Request-ID", requestId);
+    for (const name of ["content-type", "retry-after", "content-disposition", "x-content-type-options", "x-orba-artifact-sha256"]) { const value = response.headers.get(name); if (value) outgoing.set(name, value); }
     for (const cookie of response.headers.getSetCookie()) outgoing.append("Set-Cookie", cookie);
-    return new Response(response.status === 204 ? null : response.body, { status: response.status, headers: outgoing });
-  } catch {
+    return new Response(responseBody, { status: response.status, headers: outgoing });
+  } catch (error) {
+    if (savedPlanRead) {
+      const category = upstreamDeadline?.aborted ? "request_timeout" : request.signal.aborted ? "request_cancelled" : error instanceof SyntaxError ? "invalid_response_json" : error instanceof Error && error.message === "saved_plan_response_size_limit" ? "response_size_limit" : readStage === "response_body" ? "upstream_body_incomplete" : "upstream_connection_failed";
+      console.info(JSON.stringify({ event: "saved_plan_read", request_id: requestId, stage: readStage, method: "GET", route: "/api/v1/projects/:project/pm-plans/:plan", status: 503, upstream_status: upstreamStatus, category, elapsed_ms: Math.round(performance.now()-started), automatic_retries: 0 }));
+      return Response.json({ error: { code: "saved_plan_read_failed", message: "Saved product plan could not be loaded. Use Check status to try loading it again.", diagnostic_id: requestId } }, { status: 503, headers: { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer", "X-Orba-Request-ID": requestId } });
+    }
     if(pm){
       const origin=upstreamDeadline?.aborted?"proxy_deadline":request.signal.aborted?"client_disconnect":"api_transport";
       console.info(JSON.stringify({event:"pm_proxy_failure",stage:"next_proxy",elapsed_ms:Math.round(performance.now()-started),error_category:"run_outcome_unknown",origin,attempt:1,final_state:"unknown"}));

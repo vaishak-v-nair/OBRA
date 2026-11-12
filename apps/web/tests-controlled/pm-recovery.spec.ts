@@ -5,7 +5,7 @@ import {test,expect,type Page} from "@playwright/test";
 import {execFileSync} from "node:child_process";
 import {signup,createWorkspace} from "../tests/helpers";
 import {evidencePath} from "../tests/evidence";
-import {writeFileSync} from "node:fs";
+import { publishEvidenceFile as writeFileSync } from "../tests/diagnostic-safety.mjs";
 import {allowOneGeneration} from "../tests/generation-budget";
 import {createProject} from "../tests/architect-preflight";
 

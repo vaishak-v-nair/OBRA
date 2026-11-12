@@ -4,7 +4,15 @@ from datetime import datetime
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import AwareDatetime, BaseModel, ConfigDict, Field, StrictBool, model_validator
+from pydantic import (
+    AwareDatetime,
+    BaseModel,
+    ConfigDict,
+    Field,
+    StrictBool,
+    ValidationError,
+    model_validator,
+)
 
 Positive = Annotated[int, Field(strict=True, ge=1)]
 Counter = Annotated[int, Field(strict=True, ge=0)]
@@ -56,6 +64,7 @@ class Provision(Contract):
     capabilities: Annotated[list[Capability], Field(min_length=1, max_length=8)]
     max_leases: Annotated[int, Field(strict=True, ge=1, le=4)] = 1
     lifetime_seconds: Annotated[int, Field(strict=True, ge=60, le=2592000)] = 86400
+    worker_type: Literal["protocol_only", "implementation_cli"] = "protocol_only"
 
     @model_validator(mode="after")
     def unique_capabilities(self):
@@ -115,11 +124,19 @@ class HandoffManifest(Contract):
 class Claim(Contract):
     request_id: UUID
     run_id: UUID | None = None
+    task_id: UUID | None = None
+
+
+class ExecutionHandoffManifest(HandoffManifest):
+    contract_version: Annotated[int, Field(strict=True, ge=2, le=2)]
+    execution_policy: Literal["python_cli_stdio_v1"]
+    execution_spec_id: UUID
+    execution_spec_hash: Hash
 
 
 class LeaseOperation(Contract):
     fence_epoch: Positive
-    contract_version: Annotated[int, Field(strict=True, ge=1, le=1)]
+    contract_version: Annotated[int, Field(strict=True, ge=1, le=2)]
     manifest_checksum: Hash
 
 
@@ -129,7 +146,7 @@ class Heartbeat(LeaseOperation):
 
 class WorkerRead(Contract):
     id: UUID
-    worker_type: Literal["protocol_only"]
+    worker_type: Literal["protocol_only", "implementation_cli"]
     display_name: str
     workspace_id: UUID
     project_id: UUID | None
@@ -163,7 +180,7 @@ class LeaseRead(Contract):
 
 class HandoffRead(Contract):
     lease: LeaseRead
-    manifest: HandoffManifest
+    manifest: HandoffManifest | ExecutionHandoffManifest
     execution_performed: Literal[False] = False
 
 
@@ -204,6 +221,8 @@ class ControlDetails(Contract):
 
 
 def validate_control_event(event):
+    from orba.human_control_contract import HUMAN_EVENTS
+    from orba.human_control_schemas import HumanEventDetails
     from orba.scheduler_models import BASE_EVENTS, CONTROL_EVENTS
 
     if not isinstance(event.details, dict):
@@ -215,6 +234,55 @@ def validate_control_event(event):
         return False
     if event.event_type in BASE_EVENTS:
         return event.details == {"execution_performed": False}
+    if event.event_type in HUMAN_EVENTS:
+        try:
+            data = HumanEventDetails.model_validate(event.details)
+        except ValidationError:
+            return False
+        if not data.reason.strip() or (
+            event.event_type == "approval_expired" and event.actor_type != "system"
+        ):
+            return False
+        if event.actor_type == "user":
+            if not isinstance(event.actor_id, UUID):
+                return False
+        elif (
+            event.actor_type != "system"
+            or event.actor_id is not None
+            or event.event_type not in {"approval_expired", "run_paused"}
+        ):
+            return False
+        transitions = {
+            "run_pause_requested": ("awaiting_executor", "pause_requested"),
+            "run_paused": ("pause_requested", "paused"),
+            "run_resumed": ("paused", "awaiting_executor"),
+        }
+        if event.event_type in transitions:
+            return (
+                event.task_id is None
+                and (event.previous_state, event.new_state) == transitions[event.event_type]
+            )
+        required = {
+            "approval_policy_bound": ("policy_id",),
+            "approval_requested": ("policy_id", "approval_id"),
+            "approval_granted": ("policy_id", "approval_id", "decision_id"),
+            "approval_rejected": ("policy_id", "approval_id", "decision_id"),
+            "approval_revoked": ("policy_id", "approval_id", "decision_id"),
+            "approval_expired": ("policy_id", "approval_id", "decision_id"),
+            "reconciliation_opened": ("case_id", "lease_id"),
+            "reconciliation_decided": ("case_id", "decision_id", "lease_id", "dispatch_id"),
+            "redispatch_authorized": ("case_id", "decision_id", "lease_id", "dispatch_id"),
+            "recovery_blocked": ("case_id", "lease_id", "dispatch_id"),
+        }
+        task_scoped = event.event_type != "approval_policy_bound"
+        return (
+            event.event_type in required
+            and all(isinstance(getattr(data, key), UUID) for key in required[event.event_type])
+            and (isinstance(event.task_id, UUID) if task_scoped else event.task_id is None)
+            and bool(data.reason.strip())
+            and event.previous_state == event.new_state
+            and event.new_state in {"awaiting_executor", "pause_requested", "paused", "cancelled"}
+        )
     if event.event_type not in CONTROL_EVENTS:
         return False
     data = ControlDetails.model_validate(event.details)
@@ -228,7 +296,12 @@ def validate_control_event(event):
         not data.lease_id or not data.worker_id or not data.fence_epoch
     ):
         return False
-    return event.previous_state == event.new_state == "awaiting_executor"
+    return event.previous_state == event.new_state and event.new_state in {
+        "awaiting_executor",
+        "pause_requested",
+        "paused",
+        "cancelled",
+    }
 
 
 def lease_read(lease):

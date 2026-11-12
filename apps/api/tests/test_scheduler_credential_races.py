@@ -4,7 +4,7 @@ import json
 import os
 import threading
 from concurrent.futures import ThreadPoolExecutor
-from datetime import timedelta
+from datetime import datetime, timedelta
 from pathlib import Path
 from time import monotonic
 from uuid import UUID, uuid4
@@ -274,30 +274,108 @@ def test_scope_loss_cannot_bypass_immutable_binding_or_foreign_scope(client, fie
     assert acquire(client, run, headers).status_code == 201
 
 
+def related_ownership_snapshot(engine):
+    """Safe real SQL ownership rows for the five related-path regressions only."""
+    projections = {
+        "workers": (
+            WorkerIdentity,
+            (
+                "id",
+                "workspace_id",
+                "project_id",
+                "enabled",
+                "credential_version",
+                "last_authenticated_at",
+            ),
+        ),
+        "credentials": (
+            WorkerCredential,
+            ("id", "worker_id", "version", "created_at", "expires_at", "revoked_at"),
+        ),
+        "leases": (
+            TaskLease,
+            (
+                "id",
+                "dispatch_id",
+                "task_id",
+                "run_id",
+                "worker_id",
+                "credential_id",
+                "credential_version",
+                "fence_epoch",
+                "state",
+                "created_at",
+                "acknowledge_by",
+                "expires_at",
+                "acknowledged_at",
+                "last_heartbeat_at",
+            ),
+        ),
+        "handoffs": (HandoffRecord, ("id", "lease_id", "checksum")),
+        "claim_receipts": (
+            ClaimRequest,
+            ("id", "worker_id", "request_id", "lease_id", "created_at"),
+        ),
+    }
+    with Session(engine) as db:
+        return {
+            name: [
+                {
+                    field: str(value)
+                    if isinstance(value, UUID)
+                    else value.isoformat()
+                    if isinstance(value, datetime)
+                    else value
+                    for field, value in row.items()
+                }
+                for row in db.execute(
+                    select(*(getattr(model, field) for field in fields)).order_by(model.id)
+                ).mappings()
+            ]
+            for name, (model, fields) in projections.items()
+        }
+
+
 @pytest.mark.parametrize("operation", ["replay", "recovery", "acknowledge", "release", "heartbeat"])
 def test_related_handoff_paths_recheck_expiry_after_workspace_wait(client, operation):
     engine = client.app.state.engine
     _, run, worker_id, _, _ = ready(
         client,
         config={
-            "scheduler_ack_seconds": 2,
-            "scheduler_lease_seconds": 5,
-            "scheduler_max_lease_seconds": 10,
+            # Keep ownership deadlines beyond the deliberately expired credential.
+            "scheduler_ack_seconds": 6,
+            "scheduler_lease_seconds": 9,
+            "scheduler_max_lease_seconds": 12,
             "scheduler_heartbeat_seconds": 1,
         },
     )
-    headers, expires = short_credential(
-        client, worker_id, remaining=2.5 if operation == "heartbeat" else 0.85
-    )
+    # One immutable credential covers both operations; changing it would test rotation.
+    headers, expires = short_credential(client, worker_id, remaining=4.0)
     key = uuid4()
-    first = acquire(client, run, headers, key)
-    assert first.status_code == 201
+    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as observer:
+        initial_at = observer.scalar(text("SELECT clock_timestamp()"))
+        assert (expires - initial_at).total_seconds() >= 2.0
+        first = acquire(client, run, headers, key)
+        assert first.status_code == 201
+        initial_returned_at = observer.scalar(text("SELECT clock_timestamp()"))
+        assert (expires - initial_returned_at).total_seconds() >= 1.0
     handoff = first.json()
     if operation == "heartbeat":
         assert act(client, handoff, headers).status_code == 200
-        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as observer:
-            wait_db(observer, expires - timedelta(seconds=0.7))
     before = snapshot(engine)
+    ownership_before = related_ownership_snapshot(engine)
+    owning_worker = next(row for row in ownership_before["workers"] if row["id"] == worker_id)
+    credential = next(
+        row
+        for row in ownership_before["credentials"]
+        if row["worker_id"] == worker_id and row["version"] == owning_worker["credential_version"]
+    )
+    assert credential["expires_at"] == expires.isoformat()
+    assert len(ownership_before["leases"]) == 1
+    lease = ownership_before["leases"][0]
+    assert lease["credential_id"] == credential["id"]
+    assert lease["credential_version"] == credential["version"]
+    assert lease["id"] == handoff["lease"]["id"]
 
     def request():
         if operation == "recovery":
@@ -321,6 +399,9 @@ def test_related_handoff_paths_recheck_expiry_after_workspace_wait(client, opera
             engine.connect().execution_options(isolation_level="AUTOCOMMIT") as observer,
             ThreadPoolExecutor(max_workers=1) as pool,
         ):
+            # Start the request only in a DB-observed window shorter than lock_timeout.
+            negative_entered_at = wait_db(observer, expires - timedelta(seconds=0.7))
+            assert negative_entered_at < expires
             future = pool.submit(request)
             try:
                 blocked = observed_block(observer, pid, future)
@@ -330,6 +411,7 @@ def test_related_handoff_paths_recheck_expiry_after_workspace_wait(client, opera
                 holder.commit()
             response = future.result(timeout=10)
     after = snapshot(engine)
+    ownership_after = related_ownership_snapshot(engine)
     save_evidence(
         operation,
         {
@@ -347,3 +429,26 @@ def test_related_handoff_paths_recheck_expiry_after_workspace_wait(client, opera
     )
     assert response.status_code == 401
     assert after == before
+    assert ownership_after == ownership_before
+    assert after["leases"] == after["handoffs"] == after["claim_receipts"] == 1
+    assert after["dispatch"]["attempts"] == after["dispatch"]["fence_epoch"] == 1
+    assert all(state == "awaiting_executor" for state in after["execution_statuses"])
+    if directory := os.environ.get("ORBA_CREDENTIAL_RACE_EVIDENCE_DIR"):
+        from scripts.verification import write_new
+
+        write_new(
+            Path(directory) / "details" / f"{operation}.json",
+            {
+                "scenario": operation,
+                "initial_http_status": first.status_code,
+                "initial_entry_db_time": initial_at.isoformat(),
+                "initial_return_db_time": initial_returned_at.isoformat(),
+                "credential_expires_at": expires.isoformat(),
+                "negative_entry_db_time": negative_entered_at.isoformat(),
+                "same_credential_id": credential["id"],
+                "same_lease_id": lease["id"],
+                "before_ownership_sql": ownership_before,
+                "after_ownership_sql": ownership_after,
+                "execution_performed": False,
+            },
+        )

@@ -1,0 +1,144 @@
+{
+  "stage": "stage05c-human-controls",
+  "gate": "B",
+  "execution_class": "real_local_human_control_plane",
+  "verification_contract": {
+    "stage": "stage05c-human-controls",
+    "proof_version": 1,
+    "proof_schema_sha256": "53f56d5aed4db9965986da1d2ff31a062e8c5ae85b017d6a03df1c2693ee01f8",
+    "human_schema_sha256": "b822b4d848a5731ef4a5d0880afd2432e1918d7a8f56cf89ef57b861ddf92479",
+    "scheduler_contract": {
+      "stage": "stage05b-scheduler",
+      "proof_version": 1,
+      "proof_schema_sha256": "1b690be4498305182f30f53148e00dbf3f1824880b55f98ccf46ca94ac4190c2",
+      "handoff_schema_sha256": "bef3ba5d65a96f635fbc3b664f522ef38455cdaab75b87a9d3915a09a4e66d43",
+      "policy": {
+        "acknowledge_seconds": 10,
+        "lease_seconds": 30,
+        "max_lease_seconds": 120,
+        "heartbeat_seconds": 10,
+        "worker_liveness_seconds": 60,
+        "global_capacity": 8,
+        "run_capacity": 2,
+        "max_attempts": 3,
+        "batch_size": 8
+      },
+      "source_contract": {
+        "stage": "stage05a-orchestration",
+        "proof_version": 2,
+        "proof_schema_sha256": "ad301a27a4c22e8b6b5a2423e1a56f3549253209ebd0372d0a45b91dbbb973c7",
+        "hash_version": "orba-orchestration-canonical-json-v1",
+        "edge_convention": "prerequisite -> dependent",
+        "transitions": {
+          "created": [
+            "awaiting_executor"
+          ],
+          "awaiting_executor": [
+            "cancelled",
+            "pause_requested"
+          ],
+          "pause_requested": [
+            "cancelled",
+            "paused"
+          ],
+          "paused": [
+            "awaiting_executor",
+            "cancelled"
+          ],
+          "cancelled": []
+        },
+        "schema_sha256": "43c455622eddfa3d3f9dd21d54eb0506558342873e5c500d6f2bd5d6dff30601",
+        "model_generation_requests": 0,
+        "executor_available": false,
+        "execution_performed": false,
+        "database": "guarded local orba_test",
+        "workers": 1,
+        "automatic_retries": 0
+      },
+      "model_generation_requests": 0,
+      "executor_available": false,
+      "execution_performed": false,
+      "automatic_retries": 0,
+      "backend_diagnostics": {
+        "durations": 25,
+        "stall_dump_seconds": 60
+      },
+      "credential_publication_guard": "post-lock-and-final-db-clock-v1",
+      "credential_race_artifacts": [
+        "workspace-race.json",
+        "task_fk-race.json",
+        "worker-race.json",
+        "credential-race.json",
+        "revoke-race.json",
+        "disable-race.json",
+        "rotate-race.json",
+        "replay-race.json",
+        "recovery-race.json",
+        "acknowledge-race.json",
+        "release-race.json",
+        "heartbeat-race.json"
+      ],
+      "workers": 1,
+      "database": "guarded local orba_test"
+    },
+    "policy": {
+      "acknowledge_seconds": 10,
+      "lease_seconds": 30,
+      "max_lease_seconds": 120,
+      "heartbeat_seconds": 10,
+      "worker_liveness_seconds": 60,
+      "global_capacity": 8,
+      "run_capacity": 2,
+      "max_attempts": 3,
+      "batch_size": 8
+    },
+    "run_states": [
+      "awaiting_executor",
+      "cancelled",
+      "created",
+      "pause_requested",
+      "paused"
+    ],
+    "transitions": {
+      "created": [
+        "awaiting_executor"
+      ],
+      "awaiting_executor": [
+        "cancelled",
+        "pause_requested"
+      ],
+      "pause_requested": [
+        "cancelled",
+        "paused"
+      ],
+      "paused": [
+        "awaiting_executor",
+        "cancelled"
+      ],
+      "cancelled": []
+    },
+    "max_human_recoveries": 2,
+    "approval_publication_guard": "locked-policy-task-source-and-final-db-clock-v1",
+    "required_human_race_artifacts": [
+      "approval-expiry-workspace.json",
+      "approval-expiry-approval.json",
+      "approval-expiry-task_fk.json",
+      "revoke-claim.json",
+      "pause-claim.json",
+      "cancel-claim.json",
+      "human-resume-cancel.json",
+      "human-recovery-stale.json"
+    ],
+    "model_generation_requests": 0,
+    "executor_available": false,
+    "execution_performed": false,
+    "automatic_retries": 0,
+    "workers": 1,
+    "controlled_browser_supervision_seconds": 1200,
+    "database": "guarded local orba_test"
+  },
+  "started_at": "2026-10-27T16:39:54.543812+00:00",
+  "commands": [],
+  "result": "BLOCKED",
+  "exit_code": 2
+}

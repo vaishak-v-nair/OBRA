@@ -1,6 +1,91 @@
+# ORBA product delivery alpha
+
+Current delivery work is isolated on `product/private-alpha-214d0293`. Stage05C remains **PARTIAL**, overall Stage05 **IN PROGRESS**. No new Stage05C diagnostic series is being run.
+
+Start with [product readiness](docs/PRODUCT_READINESS.md), [delivery quickstart](docs/PRIVATE_ALPHA.md) and the [concise blocker register](docs/PRODUCT_BLOCKERS.md). The first slice targets one approved Python CLI task, a bounded implementation worker, actual isolated QA and an authenticated source ZIP. Model-backed delivery and external private-alpha readiness require their own applicable evidence; historical planning receipts do not establish them.
+
+The historical reports below remain available.
+
+Private-alpha deployment configuration, operator startup, execution-host boundaries, backup/restore and the current release decision are in [PRIVATE_ALPHA_DEPLOYMENT.md](docs/PRIVATE_ALPHA_DEPLOYMENT.md). This remains local preparation; no external deployment or new model request is authorized.
+
+---
+
 # OBRA (Orchestrated Bounded Reasoning Agents)
 
-[![Verification Status](https://img.shields.io/badge/Verification-Gate%20A%20%2F%20B%20Passed-emerald?style=for-the-badge&logo=shield)](docs/VERIFICATION.md)
+**Stage05C.5 investigation: INCONCLUSIVE;Stage05C remains PARTIAL.**
+Both authorized targeted attempts stopped during diagnostic service startup,with
+zero browser test bodies or target GETs. The original saved-architecture reset
+remains unexplained. No application/proxy repair or fresh gates were justified;
+no third attempt or five-run series was launched. Source96a8a6e5/298 is unchanged.
+[Investigation record](docs/VERIFICATION_STAGE05C5.md). Overall Stage05 IN PROGRESS.
+
+**Preceding Stage05C.4 outcome below is historical.**
+
+**Stage05C.4 registry repair: PARTIAL,Gate A failed on a browser connection reset.**
+Strict registry and collection checks now precede the21 original Gate A commands.
+The65 malformed entries and2 unsafe parameter labels are corrected while their
+test inputs/assertions remain intact. Focused354 backend,85 producer and3 browser
+tests passed;1,449 required IDs match actual collection. The new298-file source
+remains frozen. All5 independent diagnostics passed;the allowance is exhausted.
+Full A passed1,449 backend,85 producer and125 browser tests,then stopped with one
+Architect browser connection reset. Native A exited1;B was not run,C PARTIAL/1.
+No automatic retry or source change followed. Existing lock bytes remain unchanged.
+[Current registry repair record](docs/VERIFICATION_STAGE05C4.md).
+
+**Preceding Stage05C.3 outcome below is historical.**
+
+**Stage05C.3 publication repair: PARTIAL, Gate A aggregation failed.**
+Owner approved strict UTF8/duplicate-member publication checks and a typed endpoint
+prose exception while preserving header/credential protection. Focused checks
+passed200 backend and85 producer tests;the3 original browser cases passed on all
+viewports. The five new frozen-source diagnostics passed. Full Gate A passed all
+21 child commands (1,377 backend,85 producer,246 browser tests),then exited1:
+65 new baseline entries have an incorrect array format. A read-only diagnosis
+also found2 existing synthetic-header test IDs rejected by the publication guard.
+Gate B did not run;Gate C remains PARTIAL. Source is frozen and the five-run
+allowance is exhausted;correction requires fresh authorization. No automatic
+retries,paid model,executor,staging or commit.
+See [current publication repair record](docs/VERIFICATION_STAGE05C3.md).
+
+**Preceding Stage05C.2 result below is historical.**
+**Stage05C.2 transport/reporting repair: PARTIAL, stopped for a publication-security finding.**
+D1 approved explicit Check status recovery with no automatic GET/POST retries.
+The five additional independent diagnostics passed on corrected source d00a1813.
+Fresh Gate A passed1,312 backend,27 producer and183 browser tests, then failed3
+browser cases because proof publication rejects a legitimate design field.
+Investigation also confirmed a duplicate-JSON-member publication guard bypass
+using a synthetic canary only. D1 requires a new owner decision before repairing
+this security finding. Gate B did not run; Gate C remains PARTIAL. Both five-run
+allowances are exhausted and all historical results are preserved.
+The historical reset cause remains unknown. See the
+[current transport and credential-safe reporting record](docs/VERIFICATION_STAGE05C2.md).
+No paid model, engineering executor, staging or commit is involved.
+
+**Historical preceding verification: Stage05C validator repair, PARTIAL.**
+The checkpoint audit reproduced missing API/SQL nested-history comparisons.
+The repaired validator passed all1,245 backend tests. Gate A failed one of219
+browser cases on a setup GET connection reset (218 passed); Gate B refused to
+start and Gate C remained PARTIAL. Checkpoint preparation is paused. Prior
+acceptance below remains historical. See [repair verification](docs/VERIFICATION_STAGE05C_REPAIR.md).
+No engineering task execution or paid model call is involved.
+
+**Historical Stage05C acceptance before validator repair: VERIFIED.** Its A/B/C evidence covers1152 backend
+tests,219 regression browser cases and1 independent real local human/worker flow.
+Stage05B's checkpoint and historical receipts remain preserved. Approvals,
+pause/resume and reconciliation are permission/control, never task execution.
+[Stage05C design](docs/ARCHITECTURE_STAGE05C.md) ·
+[actual verification record](docs/VERIFICATION_STAGE05C.md).
+**Overall Stage05: IN PROGRESS.** Protocol workers do not execute engineering tasks.
+
+```powershell
+pwsh -NoProfile -File scripts/verify.ps1
+pwsh -NoProfile -File scripts/verify-human-controls-local.ps1
+```
+
+These deterministic and real local control-plane commands require no paid AI
+request. Browser/backend suites run sequentially against guarded PostgreSQL.
+
+[![Verification Status](https://img.shields.io/badge/Verification-PARTIAL-orange?style=for-the-badge&logo=shield)](docs/VERIFICATION.md)
 [![Python](https://img.shields.io/badge/Python-3.12%2B-blue?style=for-the-badge&logo=python)](apps/api)
 [![Next.js](https://img.shields.io/badge/Next.js-15%20App%20Router-black?style=for-the-badge&logo=next.dot.js)](apps/web)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?style=for-the-badge&logo=fastapi)](apps/api)
@@ -8,7 +93,7 @@
 [![TypeScript](https://img.shields.io/badge/TypeScript-Strict-3178C6?style=for-the-badge&logo=typescript)](apps/web)
 [![Google Gemini](https://img.shields.io/badge/Google%20GenAI-SDK%20v2.31-8E75C2?style=for-the-badge&logo=google)](https://ai.google.dev/)
 
-> **A deterministic AI orchestration control plane and multi-agent software engineering platform.**  
+> **A deterministic AI orchestration control plane and multi-agent software engineering platform.**
 > OBRA bridges frontier LLM reasoning with mathematical control theory: structured requirements generation, directed acyclic graph (DAG) task compilation, PostgreSQL-fenced distributed worker leasing, and immutable human governance.
 
 ---
@@ -276,7 +361,7 @@ uv run --directory apps/api python -m scripts.check_architect_config
 - [x] **Stage 04: System Architect Agent (Task DAG)** — Topological task graph compiler, cycle detection, structural coverage validation.
 - [x] **Stage 05A: Deterministic Orchestration Engine** — Snapshot-isolated runs, monotonic revisions, append-only event ledger.
 - [x] **Stage 05B: Fenced Worker Scheduling** — Hashed Bearer authentication, cooperative heartbeats, leased ownership, fencing tokens.
-- [ ] **Stage 05C: Human Dispatch Governance & Controls** — Human dispatch approval policies, run pause/resume, and reconciliation (*In Progress*).
+- [ ] **Stage 05C: Human Dispatch Governance & Controls** — Implemented; current verdict **PARTIAL**. Historical passing receipts remain preserved and do not certify the changed private-alpha source. See [current product readiness](docs/PRODUCT_READINESS.md).
 - [ ] **Stage 06: Worker Sandboxes & Engineering Execution** — Isolated sandbox execution, tool integration, and automated verification.
 
 ---
@@ -292,5 +377,5 @@ uv run --directory apps/api python -m scripts.check_architect_config
 
 ## 📄 License & Audit Notice
 
-This project is licensed under the terms described in [LICENSE](LICENSE) (or repository owner terms).  
+This project is licensed under the terms described in [LICENSE](LICENSE) (or repository owner terms).
 All verification receipts, security proofs, and architectural decisions are archived in the [`docs/`](docs/) directory.

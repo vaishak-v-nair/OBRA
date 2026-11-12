@@ -8,6 +8,7 @@ import os
 import shutil
 import socket
 import subprocess
+import threading
 import xml.etree.ElementTree as ET
 from contextlib import contextmanager
 from datetime import UTC, datetime
@@ -36,10 +37,12 @@ def digest(path):
 
 
 def write_new(path, value):
+    from scripts.diagnostic_safety import encode_evidence
+
+    payload = encode_evidence(value)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("x", encoding="utf-8") as stream:
-        json.dump(value, stream, indent=2)
-        stream.write("\n")
+    with path.open("xb") as stream:
+        stream.write(payload)
 
 
 def source_manifest(root=ROOT):
@@ -210,6 +213,9 @@ def commands(gate, attempt):
 
 
 def junit_report(path, required=()):
+    from scripts.verification_registry import backend_identities
+
+    expected = set(backend_identities(required, "required.backend", allow_empty=True))
     root = ET.parse(path).getroot()
     cases = root.findall(".//testcase")
     if not cases:
@@ -222,17 +228,16 @@ def junit_report(path, required=()):
         if key in found:
             raise EvidenceError("Duplicate backend result identity.")
         found.add(key)
-    # Normalize only the module path; parameter IDs are literal test identities.
-    expected = {
-        module.removesuffix(".py").replace("/", ".").replace("\\", ".") + "::" + selector
-        for module, selector in (node.split("::", 1) for node in required)
-    }
+    backend_identities(sorted(found), "junit.backend")
     if not expected <= found:
         raise EvidenceError(f"Missing {len(expected - found)} mandatory backend baseline cases.")
     return {"passed": len(cases), "skipped": 0, "identities": sorted(found)}
 
 
 def playwright_report(path, required=(), minimum=1, projects=None):
+    from scripts.verification_registry import browser_identities
+
+    required = browser_identities(required, "required.browser", allow_empty=True)
     report = json.loads(path.read_text())
     stats = report["stats"]
     if report.get("errors") or any(stats.get(k, 0) for k in ("skipped", "unexpected", "flaky")):
@@ -258,6 +263,7 @@ def playwright_report(path, required=(), minimum=1, projects=None):
             walk(suite.get("suites", []))
 
     walk(report["suites"])
+    browser_identities(identities, "observed.browser")
     if (
         len(identities) < minimum
         or len(set(identities)) != len(identities)
@@ -521,6 +527,7 @@ def terminate_owned(process):
 
 
 def run_command(name, argv, cwd, env, logfile, timeout):
+    from scripts.diagnostic_safety import SafeLineWriter
     from scripts.owned_process import ProcessTree
 
     start = monotonic()
@@ -529,19 +536,38 @@ def run_command(name, argv, cwd, env, logfile, timeout):
     actual[0] = shutil.which(actual[0]) or actual[0]
     process = None
     tree = None
+    reader = None
+    publication_errors = []
     try:
         tree = ProcessTree()
-        with logfile.open("xb") as output:
+        with logfile.open("x", encoding="utf-8", newline="") as output:
             process = subprocess.Popen(
                 actual,
                 cwd=cwd,
                 env=env,
-                stdout=output,
+                stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 start_new_session=os.name != "nt",
             )
             result["pid"] = process.pid
             tree.assign(process)
+
+            def publish():
+                writer = SafeLineWriter(output)
+                try:
+                    while chunk := process.stdout.read(8192):
+                        if not publication_errors:
+                            try:
+                                writer.feed(chunk)
+                            except (OSError, ValueError, UnicodeError) as exc:
+                                publication_errors.append(type(exc).__name__)
+                    if not publication_errors:
+                        writer.finish()
+                except (OSError, ValueError, UnicodeError) as exc:
+                    publication_errors.append(type(exc).__name__)
+
+            reader = threading.Thread(target=publish, daemon=True)
+            reader.start()
             try:
                 result["exit_code"] = process.wait(timeout=timeout)
             except subprocess.TimeoutExpired:
@@ -554,6 +580,17 @@ def run_command(name, argv, cwd, env, logfile, timeout):
                 result.update(
                     exit_code=130, failure="interrupted", native_exit_code=process.returncode
                 )
+            finally:
+                tree.close()  # Close owned descendants before waiting for pipe EOF.
+                reader.join(timeout=5)
+                if reader.is_alive():
+                    publication_errors.append("diagnostic_pipe_deadline")
+                if publication_errors:
+                    result.update(
+                        native_exit_code=process.returncode,
+                        publication_failure="safe_diagnostic_publication_failed",
+                        exit_code=result["exit_code"] or 1,
+                    )
     except OSError as exc:
         result.update(exit_code=127, failure="launch_error", exception_type=type(exc).__name__)
     finally:
@@ -574,9 +611,11 @@ def gate_lock(directory=None):
     directory = directory or EVIDENCE
     directory.mkdir(parents=True, exist_ok=True)
     with (directory / "gate.lock").open("a+b") as lock:
-        lock.seek(0)
-        lock.write(b"0")
-        lock.flush()
+        # Existing coordination bytes are never rewritten or appended on acquire.
+        # Only a newly empty file needs a byte for the native Windows region lock.
+        if os.fstat(lock.fileno()).st_size == 0:
+            lock.write(b"0")
+            lock.flush()
         lock.seek(0)
         try:
             if os.name == "nt":

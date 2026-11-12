@@ -2,6 +2,7 @@
   "name": "@orba/web",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
     "dev": "next dev --hostname 127.0.0.1",
     "build": "next build",
@@ -19,7 +20,11 @@
     "test:e2e:orchestration": "uv run --directory ../api python -m scripts.prepare_tests && playwright test --config playwright.orchestration.config.ts",
     "test:e2e:orchestration:local": "uv run --directory ../api python -m scripts.prepare_tests && playwright test --config playwright.orchestration-local.config.ts",
     "test:e2e:scheduler": "uv run --directory ../api python -m scripts.prepare_tests && playwright test --config playwright.scheduler.config.ts",
-    "test:e2e:scheduler:local": "uv run --directory ../api python -m scripts.prepare_tests && playwright test --config playwright.scheduler-local.config.ts"
+    "test:e2e:scheduler:local": "uv run --directory ../api python -m scripts.prepare_tests && playwright test --config playwright.scheduler-local.config.ts",
+    "test:e2e:human-controls": "uv run --directory ../api python -m scripts.prepare_tests && playwright test --config playwright.human-controls.config.ts",
+    "test:e2e:human-controls:local": "uv run --directory ../api python -m scripts.prepare_tests && playwright test --config playwright.human-controls-local.config.ts",
+    "test:e2e:transport": "uv run --directory ../api python -m scripts.prepare_tests && playwright test --config playwright.transport.config.ts",
+    "test:e2e:delivery": "uv run --directory ../api python -m scripts.prepare_tests && playwright test --config playwright.delivery.config.ts"
   },
   "dependencies": {
     "@radix-ui/react-slot": "1.5.0",

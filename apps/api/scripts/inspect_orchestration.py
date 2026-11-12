@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from orba.architect_models import ArchitectRun, ArchitectureVersion
 from orba.architect_schemas import Task
 from orba.db import make_engine
+from orba.delivery_service import execution_observation
 from orba.orchestration_graph import evaluate
 from orba.orchestration_models import (
     OrchestrationDependency,
@@ -186,7 +187,7 @@ def inspect(run_id):
                     for model in (ProductManagerRun, ArchitectRun)
                 },
                 "audit_model_requests": 0,
-                "execution_performed": False,
+                "execution_performed": execution_observation(db, run_id),
                 "execution_class": "real_local_control_plane",
             }
     finally:

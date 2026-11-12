@@ -31,7 +31,7 @@ def prepare(reset: bool = True):
                 with engine.begin() as connection:
                     connection.execute(
                         text(
-                            "TRUNCATE TABLE lease_heartbeats,worker_claim_requests,handoff_records,task_leases,task_dispatches,worker_credentials,worker_identities,scheduler_state,orchestration_events,orchestration_dependencies,orchestration_tasks,orchestration_runs,requirement_traces,task_dependencies,engineering_tasks,architecture_components,architecture_versions,architect_runs,product_acceptance_criteria,product_stories,product_epics,product_plans,product_manager_runs,projects,workspace_invitations,workspace_members,sessions,login_attempts,workspaces,users"
+                            "TRUNCATE TABLE delivery_artifacts,delivery_events,delivery_attempts,delivery_specs,lease_approval_records,human_mutation_receipts,reconciliation_decisions,reconciliation_cases,approval_decisions,dispatch_approvals,run_policy_assignments,approval_policies,lease_heartbeats,worker_claim_requests,handoff_records,task_leases,task_dispatches,worker_credentials,worker_identities,scheduler_state,orchestration_events,orchestration_dependencies,orchestration_tasks,orchestration_runs,requirement_traces,task_dependencies,engineering_tasks,architecture_components,architecture_versions,architect_runs,product_acceptance_criteria,product_epics,product_stories,product_plans,product_manager_runs,projects,workspace_invitations,workspace_members,sessions,login_attempts,workspaces,users"
                         )
                     )
                     connection.execute(

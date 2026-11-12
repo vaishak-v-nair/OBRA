@@ -1,8 +1,10 @@
 import asyncio
+import json
 import logging
 from contextlib import asynccontextmanager
+from time import monotonic
 from typing import Annotated
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
@@ -18,6 +20,8 @@ from orba.architect_service import expire_architect_runs
 from orba.auth import router as auth_router
 from orba.config import Settings
 from orba.db import get_session, make_engine
+from orba.delivery import router as delivery_router
+from orba.human_controls import router as human_controls_router
 from orba.models import Project
 from orba.orchestration import router as orchestration_router
 from orba.pm import router as pm_router
@@ -67,12 +71,51 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="ORBA API", version="0.1.0", lifespan=lifespan)
     app.state.engine = engine
     app.state.settings = config
+
+    @app.middleware("http")
+    async def saved_plan_read_diagnostics(request: Request, call_next):
+        # Request labels carry no authority and never include headers, bodies or query values.
+        segments = request.url.path.split("/")
+        if not (
+            request.method == "GET"
+            and len(segments) == 7
+            and segments[1:4] == ["api", "v1", "projects"]
+            and segments[5] == "pm-plans"
+        ):
+            return await call_next(request)
+        try:
+            request_id = str(UUID(request.headers.get("x-orba-request-id", "")))
+        except ValueError:
+            request_id = str(uuid4())
+        started = monotonic()
+        response = await call_next(request)
+        elapsed = round((monotonic() - started) * 1000)
+        response.headers["X-Orba-Request-ID"] = request_id
+        response.headers["X-Orba-API-Elapsed-MS"] = str(elapsed)
+        logging.getLogger("uvicorn.error").info(
+            "%s",
+            json.dumps(
+                {
+                    "event": "saved_plan_read",
+                    "stage": "api_response_headers",
+                    "request_id": request_id,
+                    "method": "GET",
+                    "route": "/api/v1/projects/:project/pm-plans/:plan",
+                    "status": response.status_code,
+                    "elapsed_ms": elapsed,
+                }
+            ),
+        )
+        return response
+
     app.include_router(auth_router)
     app.include_router(workspace_router)
     app.include_router(pm_router)
     app.include_router(architect_router)
     app.include_router(orchestration_router)
     app.include_router(worker_router)
+    app.include_router(delivery_router)
+    app.include_router(human_controls_router)
     app.add_middleware(PMBodyLimitMiddleware)
 
     @app.exception_handler(PMError)
