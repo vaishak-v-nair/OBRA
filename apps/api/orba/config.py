@@ -169,6 +169,21 @@ class Settings(BaseSettings):
         return (*sources, dotenv_settings, file_secret_settings)
 
     @model_validator(mode="after")
+    def local_implementation_defaults(self):
+        """Local prototype: reuse the configured Gemini key/model for delivery.
+
+        A separate ORBA_IMPLEMENTATION_* setting still wins. Private-alpha
+        deployments keep every credential explicit and get no fallback.
+        """
+        if self.deployment_mode == "local":
+            key = self.implementation_api_key
+            if (not key or not key.get_secret_value()) and self.pm_api_key:
+                self.implementation_api_key = self.pm_api_key
+            if not self.implementation_model and self.pm_model:
+                self.implementation_model = self.pm_model.removeprefix("models/")
+        return self
+
+    @model_validator(mode="after")
     def private_alpha_configuration(self):
         if self.deployment_mode not in {"local", "private_alpha"}:
             raise ValueError("Unsupported deployment mode.")
@@ -229,6 +244,16 @@ class Settings(BaseSettings):
     def pm_configured(self) -> bool:
         return bool(self.pm_api_key and self.pm_api_key.get_secret_value() and self.pm_model)
 
+    @property
+    def effective_architect_model(self) -> str | None:
+        """Architect model, falling back to the PM model when not set separately.
+
+        Both models are validated against the same reviewed policy, so a working
+        Product Plan setup is enough to enable Architecture without a second
+        required setting. An explicit ORBA_ARCHITECT_MODEL still wins.
+        """
+        return self.architect_model or self.pm_model
+
     def architect_settings(self):
         """Validated model policy, shared transport shape; never mutate PM selection."""
         key = self.architect_api_key
@@ -237,7 +262,7 @@ class Settings(BaseSettings):
         return self.model_copy(
             update={
                 "pm_api_key": key,
-                "pm_model": self.architect_model,
+                "pm_model": self.effective_architect_model,
                 "pm_thinking_level": self.architect_thinking_level,
                 "pm_timeout_seconds": self.architect_timeout_seconds,
                 "pm_max_output_tokens": self.architect_max_output_tokens,

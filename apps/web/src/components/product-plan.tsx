@@ -53,6 +53,9 @@ export function ProductPlan({project,onArchitecture}: {project:Project;onArchite
   const [draft, setDraft] = useState<PlanDocument>();
   const [latest, setLatest] = useState<Plan>();
   const [confirmApproval, setConfirmApproval] = useState(false);
+  // Answers to blocking confirmations, collected inside the approval panel so the
+  // owner can resolve them and approve in one step instead of hitting a 422.
+  const [answers, setAnswers] = useState<Record<string,{disposition:"resolved"|"deferred";reason:string}>>({});
   const [pendingId, setPendingId] = useState("");
   const [copyId, setCopyId] = useState("");
   const gate = useRef(false);
@@ -176,7 +179,25 @@ export function ProductPlan({project,onArchitecture}: {project:Project;onArchite
     e.preventDefault();if(!plan||!draft)return;
     await action("saving",async()=>{const saved=await pm.save(project.id,plan,draft,signal());if(signal()?.aborted)return;setPlan(saved);setDraft(saved.document);setEditing(false);setLatest(undefined);await load(signal(),saved.id);announce(`Draft version ${saved.version}, revision ${saved.revision} saved.`,true);});
   }
-  async function approve() { if(!plan)return;await action("approving",async()=>{const saved=await pm.approve(project.id,plan,signal());if(signal()?.aborted)return;setPlan(saved);setConfirmApproval(false);await load(signal(),saved.id);announce(`Version ${saved.version} approved and saved.`,true);}); }
+  const openBlockers = plan ? plan.document.confirmations.filter(c=>c.blocking && c.disposition==="unresolved") : [];
+  const answersComplete = openBlockers.every(c=>(answers[c.key]?.reason ?? "").trim().length>0);
+  async function approve() {
+    if(!plan)return;
+    await action("approving",async()=>{
+      let current = plan;
+      if(openBlockers.length){
+        // Record the owner's answers as a new draft revision first; the server
+        // stamps who decided and when, then approval targets that exact revision.
+        const doc = structuredClone(plan.document);
+        for(const c of doc.confirmations){const a=answers[c.key];if(c.blocking&&c.disposition==="unresolved"&&a){c.disposition=a.disposition;c.reason=a.reason.trim();}}
+        current = await pm.save(project.id,plan,doc,signal());
+        if(signal()?.aborted)return;
+        setPlan(current);
+      }
+      const saved=await pm.approve(project.id,current,signal());if(signal()?.aborted)return;
+      setPlan(saved);setConfirmApproval(false);setAnswers({});await load(signal(),saved.id);announce(`Version ${saved.version} approved and saved.`,true);
+    });
+  }
   async function copy() { if(!plan)return;await action("copying",async()=>{const id=copyId||crypto.randomUUID();sessionStorage.setItem(copyKey,id);setCopyId(id);const saved=await pm.copy(project.id,plan,id,signal());if(signal()?.aborted)return;await load(signal(),saved.id);sessionStorage.removeItem(copyKey);setCopyId("");announce("Draft copy saved. This action did not call a model.",true);}); }
   const active = runs.some(r=>r.status==="running"||r.status==="pending");
   return <section className="pm-panel" aria-labelledby="product-plan-heading" id="product-plan">
@@ -211,7 +232,14 @@ export function ProductPlan({project,onArchitecture}: {project:Project;onArchite
       {plan.inputs && <details className="pm-evidence"><summary>Exact generation input snapshot</summary><h4>{plan.inputs.title}</h4><p>{plan.inputs.description}</p><h4>Brief</h4><p>{plan.inputs.brief}</p>{plan.inputs.instructions && <><h4>Additional instructions</h4><p>{plan.inputs.instructions}</p></>}</details>}
       {editing && draft ? <form onSubmit={save} aria-label="Edit product plan"><PlanEditor document={draft} change={setDraft} disabled={!!busy}/><div className="pm-actions"><Button type="submit" disabled={!!busy||readFailed}>Save draft</Button><Button type="button" variant="outline" disabled={!!busy} onClick={()=>{if(!dirty||window.confirm("Discard unsaved draft changes?")){setEditing(false);setDraft(undefined);setLatest(undefined);}}}>Cancel editing</Button><Button type="button" variant="outline" disabled={!!busy} onClick={()=>void action("inspecting latest",async()=>{setLatest(await pm.plan(project.id,plan.id,signal()));})}>Inspect latest saved revision</Button></div>{dirty && <p className="form-note" role="status">Unsaved changes. Approval is unavailable until they are saved.</p>}</form> : <><ReadDocument document={plan.document}/><div className="pm-actions">{canWrite && plan.state==="draft" && <Button type="button" disabled={!!busy} onClick={()=>{setDraft(structuredClone(plan.document));setEditing(true);setConfirmApproval(false);}}>Edit draft</Button>}{canApprove && plan.state==="draft" && <Button type="button" variant="outline" disabled={!!busy||readFailed} onClick={()=>setConfirmApproval(true)}>Approve plan</Button>}{canWrite && plan.state!=="draft" && <Button type="button" variant="outline" disabled={!!busy||!!copyId||readFailed} onClick={()=>void copy()}>Create draft copy</Button>}</div></>}
       {plan.state==="approved" && !editing && !readFailed && <aside className="workflow-next"><div><h3>Next: review the Architecture</h3><p>Architecture uses the current approved Product Plan. Confirm its source version there before generating a technical design.</p></div><Button type="button" variant="outline" disabled={!!busy} onClick={onArchitecture}>Open Architecture</Button></aside>}
-      {confirmApproval && !editing && <aside className="pm-approval" aria-label="Confirm plan approval"><h3>Approve version {plan.version}, revision {plan.revision}?</h3><p>Review requirements, suggestions, assumptions, and confirmations. Approval records your identity and time and makes this version immutable. An earlier approval will remain in history.</p><div className="pm-actions"><Button type="button" disabled={!!busy||readFailed} onClick={()=>void approve()}>Confirm approval</Button><Button type="button" variant="outline" disabled={!!busy} onClick={()=>setConfirmApproval(false)}>Keep as draft</Button></div></aside>}
+      {confirmApproval && !editing && <aside className="pm-approval" aria-label="Confirm plan approval"><h3>Approve version {plan.version}, revision {plan.revision}?</h3><p>Review requirements, suggestions, assumptions, and confirmations. Approval records your identity and time and makes this version immutable. An earlier approval will remain in history.</p>
+        {openBlockers.length>0 && <div className="pm-blockers" data-testid="approval-blockers"><h4>Answer {openBlockers.length===1?"this question":`these ${openBlockers.length} questions`} first</h4><p className="form-note">The plan flagged decisions only you can make. Mark each one resolved (and write the decision) or deferred (and say why). Your answers are saved as a new revision, then approved.</p>
+          {openBlockers.map((c,i)=>{const a=answers[c.key]??{disposition:"resolved" as const,reason:""};const set=(next:Partial<typeof a>)=>setAnswers(old=>({...old,[c.key]:{...a,...next}}));return <fieldset key={c.key} className="pm-edit-card" disabled={!!busy}><legend>Question {i+1}</legend><p>{c.text}</p>
+            <div className="pm-choice" role="radiogroup" aria-label={`Decision for question ${i+1}`}>{(["resolved","deferred"] as const).map(d=><label key={d}><input type="radio" name={`answer-${c.key}`} checked={a.disposition===d} onChange={()=>set({disposition:d})}/> {d==="resolved"?"Resolved":"Deferred"}</label>)}</div>
+            <label className="pm-field">{a.disposition==="resolved"?"Your decision":"Why it can wait"}<textarea rows={2} maxLength={2000} value={a.reason} onChange={e=>set({reason:e.target.value})}/></label></fieldset>;})}
+        </div>}
+        {error && <p className="error-message" role="alert">{error}</p>}
+        <div className="pm-actions"><Button type="button" disabled={!!busy||readFailed||!answersComplete} onClick={()=>void approve()}>{busy==="approving"?<><LoaderCircle size={16} className="animate-spin"/>Approving…</>:openBlockers.length?"Save answers and approve":"Confirm approval"}</Button><Button type="button" variant="outline" disabled={!!busy} onClick={()=>setConfirmApproval(false)}>Keep as draft</Button></div></aside>}
       {latest && <aside className="pm-approval"><h3>Latest saved revision {latest.revision}</h3><p>Your unsaved draft is preserved above. Compare it with the saved document below.</p><ReadDocument document={latest.document}/><Button type="button" variant="outline" disabled={!!busy} onClick={()=>{if(window.confirm("Discard your local edits and use the latest saved revision?")){setPlan(latest);setDraft(structuredClone(latest.document));setLatest(undefined);}}}>Use latest and discard my edits</Button></aside>}
     </div>}
     {loaded && !loading && !plan && !pendingId && <div className="pm-empty"><h3>Your requirements start here</h3><p>Generate a plan from your brief to review epics, stories, and testable acceptance criteria. No model call happens until you choose Generate Product Plan.</p></div>}

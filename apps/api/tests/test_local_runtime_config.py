@@ -46,8 +46,14 @@ def test_local_runtime_file_loads_supported_gemini_without_copy_or_nvidia_adapte
     assert settings.pm_configured
     assert settings.pm_api_key.get_secret_value() == "synthetic-gemini"
     assert settings.pm_model == "gemini-3.8-flash"
-    assert settings.architect_model is None and settings.implementation_model is None
+    assert settings.architect_model is None
+    # Local mode reuses the Gemini key/model for delivery unless set separately.
+    assert settings.implementation_model == "gemini-3.8-flash"
+    assert settings.implementation_api_key.get_secret_value() == "synthetic-gemini"
     assert not hasattr(settings, "nvidia_nim_key")
+    # Architecture reuses the PM model when no separate model is configured.
+    assert settings.effective_architect_model == "gemini-3.8-flash"
+    assert settings.architect_settings().pm_configured
     assert path.read_bytes() == original
 
 

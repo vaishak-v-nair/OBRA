@@ -109,6 +109,7 @@ def test_invalid_model_output_never_persists(client, output):
 def test_missing_configuration_records_honest_failure(client):
     project_id, source = approved_source(client)
     client.app.state.settings.architect_model = None
+    client.app.state.settings.pm_model = None  # No fallback model either.
     response = client.post(f"/api/v1/projects/{project_id}/architect-runs", json=payload(source))
     assert (
         response.status_code == 503
