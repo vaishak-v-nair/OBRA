@@ -1,4 +1,60 @@
+## Product delivery reset
+
+The current local vertical slice is documented in [PRIVATE_ALPHA.md](PRIVATE_ALPHA.md) and [PRODUCT_READINESS.md](PRODUCT_READINESS.md). It adds an explicit implementation worker, isolated single-file CLI execution, independent selected-case QA and authenticated artifact delivery. Genuine model-backed delivery and private-alpha release acceptance remain pending. Stage05C remains PARTIAL; historical stage reports below are retained unchanged. Optional dashboards and broad execution profiles are deferred.
+
 # ORBA scope ledger
+
+Stage05C.5 bounded investigation ended INCONCLUSIVE. Both authorized targeted
+executions stopped in diagnostic startup,with no target GET observed. No causal
+application repair or conditional gates were justified. Source96a8a6e5/298 remains
+unchanged,Stage05C PARTIAL,overall05 IN PROGRESS. No additional diagnostic series,
+staging,commit,paid model,executor or later stage is authorized.
+[Investigation record](VERIFICATION_STAGE05C5.md).
+
+## Historical Stage05C.4 scope and outcome
+
+Stage05C.4 is the approved focused registry/aggregation repair. Focused checks and
+all5 new independent diagnostics passed on frozen source96a8a6e5/298files. Full A
+exited1 after an Architect browser GET connection reset;B was not run,C PARTIAL/1.
+The five-attempt allowance is exhausted. Stage05C remains PARTIAL. No05D/06,executor,staging,
+commit or paid model is authorized. [Current record](VERIFICATION_STAGE05C4.md).
+
+## Historical Stage05C.3 scope and outcome
+
+Stage05C.3 is authorized:focused publication repair,adversarial tests,exactly five
+new frozen-source diagnostics and fresh A/B/C. All5 diagnostics passed. Full A
+passed21 child commands but failed final aggregation (native1):incorrect new
+baseline ID types. Read-only diagnosis also found2 synthetic-header test IDs
+blocked by the publication guard. B did not run;C remains PARTIAL/native1. Source
+is frozen and the five-run allowance is exhausted. No05D/06,executor,staging,commit or
+paid model. Overall05 IN PROGRESS. [Current record](VERIFICATION_STAGE05C3.md).
+
+## Preceding Stage05C.2 scope and outcome
+
+Stage05C.2 is the approved focused transport/reporting repair. All5 additional
+diagnostics passed on corrected source d00a1813. Full Gate A passed1,312 backend,
+27 producer and183 browser tests, then failed3 proof-publication cases. Investigation
+confirmed a separate duplicate-JSON-member publication guard bypass using only a
+synthetic canary. D1 requires a new owner decision before repair. Gate B did not
+run; Gate C remains PARTIAL. Both five-run allowances are exhausted. No05D/06 or
+executor work is authorized. See [current record](VERIFICATION_STAGE05C2.md).
+
+The preceding05C evidence-validator repair was PARTIAL pending fresh A/B/C.
+This is a focused verification correction,not a new orchestration capability.
+Fresh backend1,245 passed; browser218 passed/1 setup transport failure. Gate B
+blocked, Gate C PARTIAL. No additional runtime repair or checkpoint is endorsed.
+See [repair verification](VERIFICATION_STAGE05C_REPAIR.md). Overall05 IN PROGRESS.
+
+## Historical Stage05C acceptance before projection repair
+
+The previous Stage05C implementation was VERIFIED against matching A/B/C:1152 backend tests,
+219 regression browser tests,1 independent local human/worker-control browser flow
+and strict PostgreSQL proof validation. Human dispatch approvals, pause/resume,
+cancellation and bounded risk-accepted reconciliation are implemented. No task
+execution or coding/QA executor exists. **Overall Stage05: IN PROGRESS.**
+See [Stage05C verification](VERIFICATION_STAGE05C.md). Stage05D/06 remain deferred.
+
+## Historical Stage05B scope
 
 Current Stage05B credential-publication repair is VERIFIED against fresh A/B/C:
 792 backend,201 regression browser and1 independent local protocol browser case;
@@ -122,3 +178,12 @@ and independent verification. Stage05A remains checkpointed and historically
 VERIFIED. Overall Stage05 remains IN PROGRESS. No execution-capable agent, human
 reconciliation control, advanced Mission Control, Stage05C/D or Stage06 is enabled.
 See [Stage05B verification](VERIFICATION_STAGE05B.md) for actual current evidence.
+## Stage05C current implementation
+
+Human dispatch permission, pause/resume, cancellation hardening and bounded
+reconciliation passed fresh deterministic and real local verification; Stage05C
+is VERIFIED for source61bde6eb (273files), with no task execution claimed.
+The Stage05B checkpoint79b88e2 remains preserved. Overall Stage05 is IN PROGRESS;
+Mission Control05D and coding/QA executors06 remain deferred. See
+[Stage05C verification](VERIFICATION_STAGE05C.md). Historical outcomes below retain
+their original scope and source fingerprints.

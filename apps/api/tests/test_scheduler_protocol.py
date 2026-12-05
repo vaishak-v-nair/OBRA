@@ -62,7 +62,13 @@ def test_real_claim_manifest_acknowledgment_and_read(client):
 
 
 @pytest.mark.parametrize(
-    "authorization", [None, "Bearer bad", "Bearer orba_wkr_bad.token", "Basic not-a-worker"]
+    "authorization",
+    [
+        None,
+        pytest.param("Bearer bad", id="invalid-worker-token-shape"),
+        pytest.param("Bearer orba_wkr_bad.token", id="invalid-worker-token-value"),
+        "Basic not-a-worker",
+    ],
 )
 def test_worker_auth_is_separate_from_browser_session(client, authorization):
     headers = {"Authorization": authorization} if authorization else {}

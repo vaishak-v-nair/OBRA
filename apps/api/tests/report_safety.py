@@ -1,6 +1,8 @@
-"""Redact exact ephemeral worker credentials without changing test outcomes."""
+"""Protect failure reports before terminal/JUnit publication, preserving outcomes."""
 
 import re
+
+from scripts.diagnostic_safety import redact_text
 
 WORKER_CREDENTIAL = re.compile(r"orba_wkr_[0-9a-fA-F-]{36}\.[A-Za-z0-9_-]{40,}")
 
@@ -15,10 +17,12 @@ class WorkerHeaders(dict):
 
 
 def protect_report(report):
-    # Retain normal pytest traceback formatting when no credential is present.
-    # Never alter outcome, assertions, test identity, timing or failure status.
+    # Keep the existing worker repr contract, then apply the shared publication
+    # policy before pytest serializes reports. Never alter outcome, assertions,
+    # test identity, timing or failure status.
     if report.longrepr is not None:
         rendered = str(report.longrepr)
-        if WORKER_CREDENTIAL.search(rendered):
-            report.longrepr = redact(rendered)
-    report.sections = [(name, redact(content)) for name, content in report.sections]
+        safe = redact_text(redact(rendered))
+        if safe != rendered:
+            report.longrepr = safe
+    report.sections = [(name, redact_text(redact(content))) for name, content in report.sections]

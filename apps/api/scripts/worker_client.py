@@ -20,6 +20,13 @@ class ProtocolError(ValueError):
 
 def validate_handoff(value, worker):
     parsed = HandoffRead.model_validate(value)
+    if (
+        parsed.manifest.contract_version != 1
+        or worker.get("worker_type", "protocol_only") != "protocol_only"
+    ):
+        raise ProtocolError(
+            "This client accepts protocol-only V1 handoffs; it cannot execute tasks."
+        )
     manifest = parsed.manifest.model_dump(mode="json")
     if manifest["checksum"] != checksum(
         {key: item for key, item in manifest.items() if key != "checksum"}

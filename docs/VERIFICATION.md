@@ -1,5 +1,31 @@
 # ORBA current verification
 
+## Owner-requested password minimum — 2026-12-05
+
+The owner requested a six-character new-password minimum, superseding the older
+15-character rule for this checkout. Shared NewPassword and signup validation/help
+now accept 6–128 Unicode code points. Existing login bounds and credentials remain
+unchanged. Active password boundary tests and registry identities were updated;
+historical evidence and historical policy reports retain their original meanings.
+The production build and 18 password backend cases passed (native 0), and the
+running API OpenAPI reports minLength 6. Earlier test-fixture editing mistakes and
+intermittent isolated-database setup failures remain failed attempts; a corrected
+fresh run passed without weakening any password assertion.
+The focused Chromium boundary case also passed (native 0, zero retries), proving
+five-character rejection and six-character signup through real auth/API/PostgreSQL.
+
+## Local prototype usability milestone — 2026-12-05
+
+New local startup, workflow guidance and complete mapped-schema readiness passed
+105 focused backend cases, 74 publication cases, a production build and two scoped
+Chromium cases. One browser case uses explicitly controlled CSV source with real
+Docker, independent QA and authenticated download; zero model requests were made.
+The Next.js patch is now 16.4.5; production audit reports zero advisories.
+See [PROTOTYPE_STATUS.md](PROTOTYPE_STATUS.md) for exact commands, native exits,
+preserved development failures and limits. No new full gates or genuine AI delivery
+acceptance is claimed. Stage05C remains PARTIAL. Historical records below retain
+their original source and outcomes.
+
 **Stage05B VERIFIED after the credential-publication repair,2026-10-26.**
 Fresh Gate A:792 backend and201 browser tests,18 commands exited0. Independent
 local Gate B:1 real scheduler/worker-protocol browser flow,exit0. Gate C:VERIFIED,

@@ -1,7 +1,7 @@
 if(process.env.ORBA_EXTERNAL_FAILURE_OPT_IN!=="1")throw new Error("BLOCKED: set ORBA_EXTERNAL_FAILURE_OPT_IN=1 deliberately for this external invalid-key diagnostic; Gate A uses controlled doubles.");
 import {defineConfig, devices} from "@playwright/test";
 export default defineConfig({
-  testDir:"./tests-negative", workers:1, retries:0, reporter:"list", timeout:60000,
+  testDir:"./tests-negative", workers:1, retries:0, reporter:"./tests/safe-reporter.ts", timeout:60000,
   use:{baseURL:"http://localhost:3001",trace:"off",screenshot:"off"},
   projects:[{name:"chromium",use:{...devices["Desktop Chrome"]}}],
   webServer:[

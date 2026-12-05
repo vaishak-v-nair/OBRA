@@ -112,6 +112,10 @@ def csrf(request: Request, response: Response, db: DB):
     "/register", response_model=UserRead, status_code=201, dependencies=[Depends(csrf_guard)]
 )
 def register(payload: RegisterInput, request: Request, response: Response, db: DB):
+    if not request.app.state.settings.registration_enabled:
+        raise HTTPException(
+            403, "This private alpha is invite-only. Contact your operator for an account."
+        )
     rate_limit(request, db, payload.email)
     user = User(
         email=str(payload.email),
@@ -127,10 +131,21 @@ def register(payload: RegisterInput, request: Request, response: Response, db: D
     return establish(request, response, db, user)
 
 
+@router.get("/access-policy")
+def access_policy(request: Request):
+    return {"registration_enabled": request.app.state.settings.registration_enabled}
+
+
 @router.post("/login", response_model=UserRead, dependencies=[Depends(csrf_guard)])
 def login(payload: LoginInput, request: Request, response: Response, db: DB):
     rate_limit(request, db, payload.email)
-    user = db.scalar(select(User).where(User.email == payload.email))
+    # Session -> user, matching the existing protected-operation lock order.
+    # Serialize verification/publication with operator password recovery: an old
+    # password checked before a reset must not publish a new session afterwards.
+    presented = optional_session(request, db)
+    if presented:
+        db.scalar(select(AuthSession).where(AuthSession.id == presented.id).with_for_update())
+    user = db.scalar(select(User).where(User.email == payload.email).with_for_update())
     valid = verify_password(user.password_hash if user else dummy_hash, payload.password)
     if not valid or user is None or user.status != "active":
         audit("login_rejected")

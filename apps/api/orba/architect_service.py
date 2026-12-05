@@ -168,7 +168,7 @@ def reserve(engine, config, project_id, actor_id, session_id, payload):
             input_snapshot=snapshot,
             status="pending",
             provider=PROVIDER,
-            requested_model=config.architect_model,
+            requested_model=config.effective_architect_model,
             prompt_version=PROMPT_VERSION,
             prompt_hash=PROMPT_HASH,
             diagnostic={

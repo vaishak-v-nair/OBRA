@@ -2,7 +2,7 @@
  * No owner credential is changed, no response is intercepted, no model success is claimed. */
 import {test,expect} from "@playwright/test";
 import {execFileSync} from "node:child_process";
-import {writeFileSync} from "node:fs";
+import { publishEvidenceFile as writeFileSync } from "../tests/diagnostic-safety.mjs";
 import {evidencePath} from "../tests/evidence";
 import {signup,createWorkspace} from "../tests/helpers";
 

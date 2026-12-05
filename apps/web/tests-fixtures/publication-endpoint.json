@@ -1,0 +1,24 @@
+{
+  "architecture": {
+    "document": {
+      "schema_version": 1,
+      "api_design": {
+        "notes": "Authored publication-contract fixture, not AI generation or execution evidence.",
+        "endpoints": [
+          {
+            "key": "list_notes",
+            "status": "proposed",
+            "method": "GET",
+            "route": "/notes",
+            "purpose": "List the current user's saved notes.",
+            "request_contract": "No request body is required.",
+            "response_contract": "Return a list of note titles.",
+            "authentication": "Require an authenticated user session.",
+            "authorization": "Only the owning user may access these records.",
+            "error_behavior": ["Reject unauthorized access."]
+          }
+        ]
+      }
+    }
+  }
+}

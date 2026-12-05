@@ -173,6 +173,26 @@ def cancel(
     session: DB,
 ):
     actor, session_id = detach(identity, session)
+    if payload.client_request_id is not None:
+        from orba.human_control_schemas import MutationInput
+        from orba.human_control_service import mutate
+
+        mutate(
+            request.app.state.engine,
+            request.app.state.settings.scheduler_policy(),
+            project_id,
+            run_id,
+            actor,
+            session_id,
+            "cancel",
+            MutationInput(
+                client_request_id=payload.client_request_id,
+                expected_revision=payload.expected_revision,
+            ),
+        )
+        with phase(request.app.state.engine) as db:
+            authorized_project(db, project_id, actor)
+            return detail(db, get_run(db, project_id, run_id))
     with phase(request.app.state.engine) as db:
         coordination(db)
         lock_project(db, project_id, actor)

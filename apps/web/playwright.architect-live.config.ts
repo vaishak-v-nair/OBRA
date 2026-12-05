@@ -4,7 +4,7 @@ if(process.env.ORBA_ARCHITECT_LIVE_OPT_IN!=="1")throw new Error("BLOCKED: explic
 execFileSync("uv",["run","--directory","../api","python","-m","scripts.architect_verification","live-preflight"],{stdio:"pipe"});
 export default defineConfig({
   testDir:"./tests-architect-live",workers:1,retries:0,forbidOnly:true,timeout:300000,
-  reporter:process.env.PLAYWRIGHT_JSON_OUTPUT_NAME?[["list"],["json"]]:"list",
+  reporter: "./tests/safe-reporter.ts",
   use:{baseURL:"http://localhost:3001",trace:"off",screenshot:"off",actionTimeout:15000,serviceWorkers:"block"},
   projects:[{name:"chromium-architect-live",use:{...devices["Desktop Chrome"]}}],
   webServer:[

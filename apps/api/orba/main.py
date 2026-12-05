@@ -1,13 +1,15 @@
 import asyncio
+import json
 import logging
 from contextlib import asynccontextmanager
+from time import monotonic
 from typing import Annotated
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -17,7 +19,9 @@ from orba.architect import router as architect_router
 from orba.architect_service import expire_architect_runs
 from orba.auth import router as auth_router
 from orba.config import Settings
-from orba.db import get_session, make_engine
+from orba.db import Base, get_session, make_engine
+from orba.delivery import router as delivery_router
+from orba.human_controls import router as human_controls_router
 from orba.models import Project
 from orba.orchestration import router as orchestration_router
 from orba.pm import router as pm_router
@@ -67,12 +71,51 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app = FastAPI(title="ORBA API", version="0.1.0", lifespan=lifespan)
     app.state.engine = engine
     app.state.settings = config
+
+    @app.middleware("http")
+    async def saved_plan_read_diagnostics(request: Request, call_next):
+        # Request labels carry no authority and never include headers, bodies or query values.
+        segments = request.url.path.split("/")
+        if not (
+            request.method == "GET"
+            and len(segments) == 7
+            and segments[1:4] == ["api", "v1", "projects"]
+            and segments[5] == "pm-plans"
+        ):
+            return await call_next(request)
+        try:
+            request_id = str(UUID(request.headers.get("x-orba-request-id", "")))
+        except ValueError:
+            request_id = str(uuid4())
+        started = monotonic()
+        response = await call_next(request)
+        elapsed = round((monotonic() - started) * 1000)
+        response.headers["X-Orba-Request-ID"] = request_id
+        response.headers["X-Orba-API-Elapsed-MS"] = str(elapsed)
+        logging.getLogger("uvicorn.error").info(
+            "%s",
+            json.dumps(
+                {
+                    "event": "saved_plan_read",
+                    "stage": "api_response_headers",
+                    "request_id": request_id,
+                    "method": "GET",
+                    "route": "/api/v1/projects/:project/pm-plans/:plan",
+                    "status": response.status_code,
+                    "elapsed_ms": elapsed,
+                }
+            ),
+        )
+        return response
+
     app.include_router(auth_router)
     app.include_router(workspace_router)
     app.include_router(pm_router)
     app.include_router(architect_router)
     app.include_router(orchestration_router)
     app.include_router(worker_router)
+    app.include_router(delivery_router)
+    app.include_router(human_controls_router)
     app.add_middleware(PMBodyLimitMiddleware)
 
     @app.exception_handler(PMError)
@@ -142,27 +185,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health/ready")
     def ready(session: Annotated[Session, Depends(get_session)]):
-        # Check both connectivity and the migrated schema required to serve projects.
-        session.execute(
-            text(
-                "SELECT p.id,p.title,p.description,p.status,p.created_at,p.updated_at,p.workspace_id,p.creator_id,s.token_hash,u.email,w.is_legacy,m.role,i.token_hash,a.key,r.deadline_at,r.status,pl.content_hash,pl.revision,e.plan_id,st.epic_id,c.story_id FROM projects p CROSS JOIN sessions s CROSS JOIN users u CROSS JOIN workspaces w CROSS JOIN workspace_members m CROSS JOIN workspace_invitations i CROSS JOIN login_attempts a CROSS JOIN product_manager_runs r CROSS JOIN product_plans pl CROSS JOIN product_epics e CROSS JOIN product_stories st CROSS JOIN product_acceptance_criteria c LIMIT 0"
-            )
-        )
-        session.execute(
-            text(
-                "SELECT ar.source_plan_id,av.revision,ac.architecture_id,t.planning_state,d.prerequisite_id,tr.story_id FROM architect_runs ar CROSS JOIN architecture_versions av CROSS JOIN architecture_components ac CROSS JOIN engineering_tasks t CROSS JOIN task_dependencies d CROSS JOIN requirement_traces tr LIMIT 0"
-            )
-        )
-        session.execute(
-            text(
-                "SELECT r.snapshot_hash,t.execution_status,d.prerequisite_id,e.sequence FROM orchestration_runs r CROSS JOIN orchestration_tasks t CROSS JOIN orchestration_dependencies d CROSS JOIN orchestration_events e LIMIT 0"
-            )
-        )
-        session.execute(
-            text(
-                "SELECT s.tick_count,w.enabled,c.version,d.fence_epoch,l.state,h.checksum,r.request_id,b.accepted_at FROM scheduler_state s CROSS JOIN worker_identities w CROSS JOIN worker_credentials c CROSS JOIN task_dispatches d CROSS JOIN task_leases l CROSS JOIN handoff_records h CROSS JOIN worker_claim_requests r CROSS JOIN lease_heartbeats b LIMIT 0"
-            )
-        )
+        # Routers register the runtime models before this probe runs. Select every
+        # mapped column so an older schema cannot appear ready; LIMIT 0 reads no data.
+        for table in Base.metadata.tables.values():
+            session.execute(select(table).limit(0))
         return {"status": "ready"}
 
     @app.post(

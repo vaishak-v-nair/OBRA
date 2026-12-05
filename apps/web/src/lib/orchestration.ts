@@ -8,8 +8,8 @@ export type OrchestrationRun = {
   architecture_version: number; architecture_revision: number; architecture_hash: string;
   source_plan_id: string; source_version: number; source_revision: number; source_hash: string;
   creator_id: string; client_request_id: string; snapshot_hash: string; hash_version: string;
-  status: "created" | "awaiting_executor" | "cancelled"; revision: number; last_event_sequence: number;
-  created_at: string; updated_at: string; cancelled_at: string | null; execution_performed: false;
+  status: "created" | "awaiting_executor" | "pause_requested" | "paused" | "cancelled"; revision: number; last_event_sequence: number;
+  created_at: string; updated_at: string; cancelled_at: string | null; execution_performed: boolean | null;
 };
 export type OrchestrationTask = {
   id: string; run_id: string; source_task_id: string; key: string; definition: EngineeringTask;
@@ -27,7 +27,7 @@ export type EligibilityGraph = {
 export type RunDetail = OrchestrationRun & { tasks: OrchestrationTask[]; graph: EligibilityGraph; source_current: boolean };
 export type RunEvent = {
   id: string; run_id: string; task_id: string | null; sequence: number; run_revision: number;
-  event_type: "run_created" | "run_awaiting_executor" | "run_cancelled" | "task_cancelled" | "dispatch_queued" | "dispatch_withdrawn" | "lease_claimed" | "handoff_available" | "handoff_acknowledged" | "lease_renewed" | "lease_expired" | "lease_released" | "lease_revoked" | "worker_lease_rejected" | "worker_disabled" | "task_requires_reconciliation" | "dispatch_exhausted" | "scheduler_recovered";
+  event_type: "run_created" | "run_awaiting_executor" | "run_cancelled" | "task_cancelled" | "dispatch_queued" | "dispatch_withdrawn" | "lease_claimed" | "handoff_available" | "handoff_acknowledged" | "lease_renewed" | "lease_expired" | "lease_released" | "lease_revoked" | "worker_lease_rejected" | "worker_disabled" | "task_requires_reconciliation" | "dispatch_exhausted" | "scheduler_recovered" | "approval_policy_bound" | "approval_requested" | "approval_granted" | "approval_rejected" | "approval_revoked" | "approval_expired" | "run_pause_requested" | "run_paused" | "run_resumed" | "reconciliation_opened" | "reconciliation_decided" | "redispatch_authorized" | "recovery_blocked";
   actor_type: "user" | "system"; actor_id: string | null; occurred_at: string;
   previous_state: string | null; new_state: string; details: { execution_performed: false; worker_id?: string | null; lease_id?: string | null; dispatch_id?: string | null; fence_epoch?: number | null; reason?: string };
 };
@@ -38,5 +38,5 @@ export const orchestration = {
   get: (project: string, id: string, signal?: AbortSignal) => request<RunDetail>(`${base(project)}/${id}`, { signal }),
   create: (project: string, payload: RunInput, signal?: AbortSignal) => request<RunDetail>(base(project), { method: "POST", body: JSON.stringify(payload), signal }),
   events: (project: string, id: string, signal?: AbortSignal, after = 0) => request<{ run_id: string; items: RunEvent[]; next_sequence: number | null }>(`${base(project)}/${id}/events?after=${after}`, { signal }),
-  cancel: (project: string, run: OrchestrationRun, signal?: AbortSignal) => request<RunDetail>(`${base(project)}/${run.id}/cancel`, { method: "POST", body: JSON.stringify({ expected_revision: run.revision }), signal }),
+  cancel: (project: string, run: OrchestrationRun, signal?: AbortSignal, requestId?: string) => request<RunDetail>(`${base(project)}/${run.id}/cancel`, { method: "POST", body: JSON.stringify({ expected_revision: run.revision, ...(requestId ? { client_request_id: requestId } : {}) }), signal }),
 };

@@ -1,6 +1,6 @@
 /** Independent Gate B: actual local control plane. No fake executor or AI response. */
 import { test, expect } from "@playwright/test";
-import { writeFileSync } from "node:fs";
+import { publishEvidenceFile as writeFileSync } from "../tests/diagnostic-safety.mjs";
 import { createRun, expectSavedRun, post, setupOrchestration, sqlRun, zeroGeneration } from "../tests/orchestration-setup";
 import { jsonGet, reloadProject } from "../tests/architect-preflight";
 import { createWorkspace, signout, signup } from "../tests/helpers";

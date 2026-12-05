@@ -1,4 +1,188 @@
+## Product Delivery Reset authority (2026-11-09)
+
+Owner update (2026-12-05): new passwords use 6–128 Unicode code points. This
+supersedes the older 15-character minimum below for this worktree. Keep API,
+signup validation and help text consistent. Preserve whitespace-only rejection,
+exact unnormalized values, existing login bounds, credentials and historical evidence.
+
+The owner authorizes local vertical-slice implementation of a real Implementation Agent, isolated execution, independent QA and artifact delivery. This supersedes older stage prohibitions below for this worktree only. Stage05C stays PARTIAL; do not run another Stage05C diagnostic substage. Preserve the original checkout, all evidence, exclusions and credentials. No paid AI requests, Git pushes, external deployment, destructive operations or real-account credential rotation without explicit authorization. Use focused tests while developing; distinguish controlled fixtures from real agent execution. Codex coding is not proof ORBA coded anything.
+
 # ORBA engineering contract
+
+## Stage05C.6 bounded harness investigation outcome
+
+- Owner authorized private harness cwd/import repair,repeatable NON-browser
+  preflight and exactly ONE contextual diagnostic. That browser allowance is now
+  CONSUMED. No repeat,five-series or automatic HTTP retry is authorized.
+- Explicit API venv/cwd/app-dir/helper path and web cwd pass preflight. Preserve
+  namespace-package origin checks,public effective-route validation and checked
+  publication. Final preflight native0:five ASGI/nine Node checks,74 publication
+  tests and exact3-case collection;collection is not execution. Earlier preflight
+  failures1/1/1 remain recorded,then final0;no browser bodies ran in preflight.
+- Single diagnostic53b963aa passed original3 Chromium cases once,native0/59.089s,
+  capture0. Saved-architecture Node APIRequestContext GET at architect.spec.ts:79
+  and its after-failure read completed across Next/Undici/FastAPI/client with200,
+  complete bodies and UUID correlation. No observer errors;owned teardown clean.
+- Historical ECONNRESET cause remains UNKNOWN;investigation INCONCLUSIVE. No
+  application/proxy repair or conditional fresh A/B/C was justified/run. Stage05C
+  PARTIAL,overall05 IN PROGRESS. Do not treat green diagnostic as repaired transport.
+- Source remains96a8a6e5/298files;separate nine-file private harness3c43edea.
+  Preserve all receipts/failures,161 exclusions,credential state,29-byte lock and
+  HEADfbf73afb/parent79b88e2. See docs/VERIFICATION_STAGE05C6.md. No stage/commit/
+  push/paidAI/executor/05D/06. Stop after final preservation audit and report.
+
+## Stage05C.5 bounded investigation outcome
+
+- Owner approved evidence-first saved-architecture transport investigation,at most
+  2 targeted diagnostic executions and conditional single A/B/C only after a causal
+  repair and focused regressions. No new five-run series or automatic HTTP retry.
+- Both C5 executions are now consumed,native1/1,with0 test bodies/target GETs.
+  A b7b2776d failed service startup:private config changed the default service cwd.
+  B7437def5 retained explicit apps/web cwd but failed with startup_module_missing;
+  the private app-dir displaced the original API import root. These are diagnostic
+  setup defects,not evidence of the original connection reset's cause.
+- Original reset remains UNKNOWN;investigation INCONCLUSIVE. No app/proxy repair,
+  full Gate A,local B or fresh C was justified or run. Stage05C PARTIAL,overall05
+  IN PROGRESS. Do not launch another diagnostic or call a setup correction a repair
+  of the original incident. See docs/VERIFICATION_STAGE05C5.md.
+- Source remains96a8a6e5/298files;C4 receipts/helpers and failed A stay immutable.
+  Preserve HEADfbf73afb,parent79b88e2,29-byte lock,credentials and161 exclusions.
+  No staging,commit,push,paidAI,executor,05D/06. Further execution needs new authority.
+
+## Stage05C.4 approved registry repair authority
+
+- Owner APPROVED RECOMMENDED OPTION authorizes the narrow registry/test-ID repair,
+  early schema/publication/association validation,lock-lifecycle investigation and
+  supported minimal correction,focused tests,one NEW exactly5 frozen diagnostics,
+  then fresh A/B/C. This supersedes the C3 source-freeze stop for this repair only.
+- Preserve historical0298e9f4/296files and failed A1be5d2f3;never restamp it as PASS.
+  Fix65 registry arrays explicitly and exactly2 unsafe parameter IDs at their test
+  declarations;keep payloads/assertions and both mandatory registry associations.
+  No reader coercion,report renaming,publication exception or dropped test.
+- Validate registry shape,types,uniqueness,canonical collisions,publication safety
+  and actual collection before expensive verification. Collection is not execution;
+  imports still run. Bound it,empty provider env,withhold raw collection output and
+  retain native failure plus a safe code/location/hint. Child0 cannot override a
+  failed final aggregate. Preserve all21 original Gate A commands and add preflight.
+- Current stage05c/gate.lock has29 ASCII0 bytes. Preserve it and its failed C3 audit.
+  Test same-file non-mutating acquisition,real process contention/crash/release.
+  No truncate,delete,restore,unreviewed audit exemption or alternate lock identity.
+- Revalidate85 historical receipts/3033 bound/3730 evidence/161 excluded plus C3's
+  six receipts/348 artifacts. Preserve HEADfbf73afb,credentials and absent3Temp
+  uncertainty. No stage/commit/push/paidAI/executor/05D/06 or automatic HTTP retries.
+- Freeze only after focused checks;record each of5 new attempts independently with
+  no source edits/replacement attempts. B requires actual A0;C requires matching
+  applicable A/B and integrity. See docs/VERIFICATION_STAGE05C4.md. Stage05C PARTIAL
+  pending fresh gates;overall05 IN PROGRESS. Frozen repaired source
+  96a8a6e5795a79c5128cba5c54522d7669f36fce86c4c5a8efcf42e5785f0bc1
+  (298files,8 source paths). Focused354backend/85producer/original3browser passed;
+  required1449 IDs match collection. Do not edit implementation or frozen helpers.
+  All5 C4 diagnostics passed and the allowance is EXHAUSTED. A ff88394e exited1:
+  backend1449/producer85/browser125 passed,one Architect browser connection_reset
+  at architect.spec.ts:79 (saved-architecture GET,before controlled generation).
+  16 of22commands exited0,one1,five notrun;final acceptance not reached. B NOTRUN,
+  C PARTIAL/native1. Exact transport cause is unproven. Do not repeat the
+  series or edit source/helpers. Inspect private C4 acceptance journals on recovery.
+
+## Stage05C.3 approved publication repair authority
+
+- Owner APPROVE OPTION1 supersedes the05C.2 publication-finding stop within this
+  focused repair only. Reject duplicate decoded JSON members,malformed UTF8/JSON,
+  unsafe encodings and unsupported serialization before any file open. Raw valid
+  proof bytes and all nested decision/recovery/fencing/SQL checks stay unchanged.
+- Only strict proposed Endpoint prose at architecture.document(schema_version1)
+  .api_design.endpoints may use authorization requirements. No header/credential
+  ancestry or encoded attachment exemption. Protect actual headers,records,pairs,
+  tokens and free-text credential forms. Ambiguous diagnostics are withheld.
+- Serialize object receipts completely before opening. SafeReporter uses the same
+  checked writer:exact identities or failed publication,never renamed evidence.
+- Exactly5 NEW independent frozen-source diagnostics,then fresh A/B/C are approved.
+  No automatic HTTP/test retries or source edits during the series. Preserve both
+  old five-run series,all historical failures,85receipts/3033bound/3730evidence,
+  161excluded,credentials and HEADfbf73afb. No stage/commit/push/paidAI/executor/05D/06.
+- See docs/VERIFICATION_STAGE05C3.md. Stage05C stays PARTIAL until new gates pass.
+- Frozen source0298e9f471cebb7f665ac43ed4a19c23aa01d1ce6600e43967409e146e04c880
+  (296files). All5 new diagnostics passed and allowance is exhausted. A1be5d2f3
+  exited1 after all21 commands passed:1377backend/85producer/246browser. Aggregation
+  raised TypeError because65 new baseline IDs are arrays,not strings. Read-only
+  candidate diagnosis also found2 existing synthetic-header parameter IDs blocked
+  by the publication guard. B NOTRUN;C PARTIAL/native1. Do not edit implementation
+  source or repeat diagnostics without fresh owner authority. Preserve failed A.
+- Preservation:85 historical receipts/3033 bound/3730 evidence/161 excluded match.
+  Broader intake audit exited1 on current stage05c/gate.lock only:existing a+b
+  locking appends one ASCII0 per invocation,23->29 bytes across5 diagnostics+A.
+  Do not restore it or silently exempt it;the failed audit remains recorded.
+
+## Stage05C.2 approved repair authority
+
+- D1 APPROVE AS-IS authorizes the reviewed transport/reporting repair and fresh
+  local A/B/C. No automatic GET or POST retry; Check status is explicit recovery.
+  Preserve all historical evidence,161 excluded files,remaining credentials and
+  HEADfbf73afb/ancestor79b88e2. No staging,commit,push,paidAI,executor,05D/06.
+- Historical ECONNRESET origin remains unknown. A separate real Next/FastAPI
+  truncation reproduction confirmed200 headers could precede body failure. Only
+  saved-PRD detail GETs now validate a complete bounded JSON body before success;
+  existing deadlines/provider configuration stay unchanged. No dummy content.
+- Publish safe diagnostic projections before any new report/log write. Preserve
+  actual statuses,exits and source locations; never publish raw authenticated call
+  logs. Proofs remain unchanged or publication fails; never redact contradictions
+  into equality. Preserve all nested approval/recovery/fencing validators.
+- Exactly five independent frozen-source browser diagnostic attempts are required;
+  each result remains visible. Full Gate A precedes real local B; matching fresh
+  source-bound A/B/C is mandatory for VERIFIED. Do not count development runs or
+  synthetic reporter-negative children as passing application/browser evidence.
+- Five6d4a2f diagnostics passed. Its full A passed1312backend/27producer/60core
+  browser but failed3PM form-visibility cases; B did not run. Restoring the
+  original open generator with disabled admission fixed all3 unchanged cases.
+  Corrected sourced00a1813/292files has no applicable passing full gates. Owner
+  now authorizes exactly5 additional independent attempts on this corrected
+  frozen source, then fresh A/B/C. Preserve the original5 as historical. No
+  retries beyond that new5 allowance or reuse of old source bindings. Current
+  C remains PARTIAL/native1 until applicable new gates pass.
+- The additional5 on d00a1813 all passed and are exhausted. Its full A exited1:
+  1312backend/27producer/183browser passed,3 orchestration cases failed at proof
+  publication; B did not run,C PARTIAL/native1. The guard rejects typed proposed
+  Endpoint.authorization prose. A separate synthetic duplicate-JSON-member probe
+  confirmed raw-byte publication bypass,native1,no real credential read. D1's
+  significant-security-finding stop applies: no repair or further diagnostic run
+  until a new owner decision. Preserve the finding record and original receipts.
+- Only newly owned isolated worker keys may be revoked/removed after proof, with
+  a separate chronological journal. Three historical Temp files are absent; cause
+  unknown. Do not recreate old secrets or infer revocation from file absence.
+- See docs/VERIFICATION_STAGE05C2.md. Stage05C remains PARTIAL until new gates pass.
+
+## Stage05C authority (supersedes older stage boundaries)
+
+- Current focused validator repair is authorized: reconcile complete API decision
+  histories/terminal lease projections with independent SQL, preserve all history,
+  add adversarial tests and require fresh A/B/C before checkpoint preparation.
+  Do not modify the scheduler/runtime authorization or certify old receipts as new.
+- Repair result on c5c1dae7/274files is PARTIAL:1245 backend passed; browser218
+  passed/1 setup GET ECONNRESET. Gate B blocked and C PARTIAL. Index stays empty.
+  Do not stage the two raw failed-attempt reports containing an inactive isolated
+  test-session cookie. Three old Temp worker credentials are absent after recovery;
+  preserve remaining credentials/history and resolve the documented audit blockers.
+- Owner authorizes human dispatch policies/decisions, pause/resume, cancellation
+  and bounded reconciliation only. Preserve checkpoint79b88e2, all historical
+  evidence,161 excluded files and credentials. No commit/push/paidAI/05D/06.
+- Approval is permission, never execution. Task execution remains
+  awaiting_executor/cancelled. No completion endpoint or coding/QA executor.
+- Coordination precedes workspace/project/run, policy/approval, worker/credential
+  locks. Flush tentative writes, reload locked authorization, sample PostgreSQL
+  clock_timestamp last, then pure guards/commit. No ORM mutation follows it.
+  Required dispatch approval is checked again at lease and initial-ack publication.
+- Project policies are immutable versions for future runs. Existing runs require
+  explicit Owner rebinding; no assignment retains legacy05B scheduling behavior.
+  Human decisions bind exact task/source/policy, role, revision, actor and deadline.
+- Pause blocks new ownership but acknowledged liveness can remain outstanding.
+  Open reconciliation prevents a truthful paused state. Recovery never certifies
+  absent side effects; redispatch requires explicit risk/justification, max2human
+  authorizations within existing total3claims, followed by separate Resume.
+- New gates/evidence live under docs/evidence/stage05c. Preserve repaired05A/05B
+  proof contracts and receipts. Never run backend/browser suites concurrently.
+- Historical Stage05C acceptance:1152 backend/219 regression browser tests,1 independent
+  local human/worker flow; fresh A/B/C PASS on61bde6eb (273files). See
+  docs/VERIFICATION_STAGE05C.md. Overall05 remains IN PROGRESS; no executor exists.
 
 ## Stage05B authority (supersedes older stage boundaries)
 

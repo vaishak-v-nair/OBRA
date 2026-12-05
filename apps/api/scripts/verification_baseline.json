@@ -361,7 +361,7 @@
     ],
     [
       "password-policy.spec.ts",
-      "new password boundaries reject fourteen and accept fifteen without composition rules",
+      "new password boundaries reject five and accept six without composition rules",
       "chromium"
     ],
     [
@@ -376,7 +376,7 @@
     ],
     [
       "password-policy.spec.ts",
-      "new password boundaries reject fourteen and accept fifteen without composition rules",
+      "new password boundaries reject five and accept six without composition rules",
       "mobile"
     ],
     [
@@ -391,7 +391,7 @@
     ],
     [
       "password-policy.spec.ts",
-      "new password boundaries reject fourteen and accept fifteen without composition rules",
+      "new password boundaries reject five and accept six without composition rules",
       "tablet"
     ],
     [
@@ -436,11 +436,11 @@
     "tests/test_legacy.py::test_populated_stage02_schema_and_records_survive_stage03",
     "tests/test_legacy.py::test_stage01_migration_preserves_every_original_field",
     "tests/test_legacy.py::test_upgrade_guard_requires_actual_api_port_to_be_offline",
-    "tests/test_password_policy.py::test_fifteen_lowercase_characters_register_with_real_hash_and_session",
-    "tests/test_password_policy.py::test_fourteen_character_registration_is_rejected_without_rows",
+    "tests/test_password_policy.py::test_six_lowercase_characters_register_with_real_hash_and_session",
+    "tests/test_password_policy.py::test_five_character_registration_is_rejected_without_rows",
     "tests/test_password_policy.py::test_future_credential_write_schemas_can_reuse_the_new_password_type",
     "tests/test_password_policy.py::test_invalid_new_credentials_preserve_existing_user_and_session[empty]",
-    "tests/test_password_policy.py::test_invalid_new_credentials_preserve_existing_user_and_session[legacy-length-new]",
+    "tests/test_password_policy.py::test_invalid_new_credentials_preserve_existing_user_and_session[below-minimum-new]",
     "tests/test_password_policy.py::test_invalid_new_credentials_preserve_existing_user_and_session[missing]",
     "tests/test_password_policy.py::test_invalid_new_credentials_preserve_existing_user_and_session[too-long]",
     "tests/test_password_policy.py::test_invalid_new_credentials_preserve_existing_user_and_session[whitespace]",
@@ -814,11 +814,11 @@
     "tests/test_legacy.py::test_populated_stage02_schema_and_records_survive_stage03",
     "tests/test_legacy.py::test_stage01_migration_preserves_every_original_field",
     "tests/test_legacy.py::test_upgrade_guard_requires_actual_api_port_to_be_offline",
-    "tests/test_password_policy.py::test_fifteen_lowercase_characters_register_with_real_hash_and_session",
-    "tests/test_password_policy.py::test_fourteen_character_registration_is_rejected_without_rows",
+    "tests/test_password_policy.py::test_six_lowercase_characters_register_with_real_hash_and_session",
+    "tests/test_password_policy.py::test_five_character_registration_is_rejected_without_rows",
     "tests/test_password_policy.py::test_future_credential_write_schemas_can_reuse_the_new_password_type",
     "tests/test_password_policy.py::test_invalid_new_credentials_preserve_existing_user_and_session[empty]",
-    "tests/test_password_policy.py::test_invalid_new_credentials_preserve_existing_user_and_session[legacy-length-new]",
+    "tests/test_password_policy.py::test_invalid_new_credentials_preserve_existing_user_and_session[below-minimum-new]",
     "tests/test_password_policy.py::test_invalid_new_credentials_preserve_existing_user_and_session[missing]",
     "tests/test_password_policy.py::test_invalid_new_credentials_preserve_existing_user_and_session[too-long]",
     "tests/test_password_policy.py::test_invalid_new_credentials_preserve_existing_user_and_session[whitespace]",

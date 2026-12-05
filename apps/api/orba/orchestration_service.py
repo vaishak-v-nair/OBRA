@@ -17,6 +17,7 @@ from orba.architect_models import (
 )
 from orba.architect_repository import get_architecture, safe_document
 from orba.architect_schemas import Task
+from orba.human_control_contract import TRANSITIONS
 from orba.orchestration_graph import evaluate
 from orba.orchestration_models import (
     OrchestrationDependency,
@@ -34,11 +35,6 @@ from orba.transactions import phase
 
 HASH_VERSION = "orba-orchestration-canonical-json-v1"
 logger = logging.getLogger(__name__)
-TRANSITIONS = {
-    "created": {"awaiting_executor"},
-    "awaiting_executor": {"cancelled"},
-    "cancelled": set(),
-}
 
 
 class OrchestrationError(PMError):
@@ -340,6 +336,9 @@ def create_run(engine, project_id, actor, session_id, payload):
             db.flush()
             append_event(db, run, "run_created", None, "created", actor, moment)
             transition(db, run, "awaiting_executor", None, moment, expected_revision=1)
+            from orba.human_control_service import inherited_policy
+
+            inherited_policy(db, run, actor)
             result, created = detail(db, run), True
         check_session(db, session_id, actor)
     # phase exits/commits before a result escapes. Uncertain commits never trigger replay.
@@ -354,7 +353,14 @@ def create_run(engine, project_id, actor, session_id, payload):
 
 
 def summary(run):
-    return RunRead.model_validate(run, from_attributes=True).model_dump()
+    from sqlalchemy.orm import object_session
+
+    from orba.delivery_service import execution_observation
+
+    db = object_session(run)
+    return RunRead.model_validate(run, from_attributes=True).model_dump() | {
+        "execution_performed": execution_observation(db, run.id) if db else None,
+    }
 
 
 def materialized(db, run):
@@ -437,7 +443,7 @@ def materialized(db, run):
             .order_by(OrchestrationEvent.sequence)
         ).all()
         if (
-            run.status not in {"awaiting_executor", "cancelled"}
+            run.status not in {"awaiting_executor", "pause_requested", "paused", "cancelled"}
             or [event.sequence for event in events] != list(range(1, run.last_event_sequence + 1))
             or len([event for event in events if event.event_type in BASE_EVENTS])
             != (len(tasks) + 3 if run.status == "cancelled" else 2)

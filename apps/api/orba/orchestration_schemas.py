@@ -9,7 +9,7 @@ from pydantic import BaseModel, Field
 from orba.architect_schemas import Task
 from orba.pm_schemas import RequestModel
 
-RunState = Literal["created", "awaiting_executor", "cancelled"]
+RunState = Literal["created", "awaiting_executor", "pause_requested", "paused", "cancelled"]
 Eligibility = Literal["eligible", "waiting_prerequisites"]
 ExecutionState = Literal["awaiting_executor", "cancelled"]
 
@@ -22,7 +22,8 @@ class RunCreate(RequestModel):
 
 
 class RunCancel(RequestModel):
-    expected_revision: Annotated[int, Field(ge=1)]
+    expected_revision: Annotated[int, Field(strict=True, ge=1)]
+    client_request_id: UUID | None = None
 
 
 class RunRead(BaseModel):
@@ -47,7 +48,7 @@ class RunRead(BaseModel):
     created_at: datetime
     updated_at: datetime
     cancelled_at: datetime | None
-    execution_performed: Literal[False] = False
+    execution_performed: bool | None = False
 
 
 class TaskRead(BaseModel):
@@ -123,6 +124,19 @@ class EventRead(BaseModel):
         "task_requires_reconciliation",
         "dispatch_exhausted",
         "scheduler_recovered",
+        "approval_policy_bound",
+        "approval_requested",
+        "approval_granted",
+        "approval_rejected",
+        "approval_revoked",
+        "approval_expired",
+        "run_pause_requested",
+        "run_paused",
+        "run_resumed",
+        "reconciliation_opened",
+        "reconciliation_decided",
+        "redispatch_authorized",
+        "recovery_blocked",
     ]
     actor_type: Literal["system", "user"]
     actor_id: UUID | None

@@ -10,7 +10,7 @@ type Dispatch = { id: string; task_id: string; required_capability: string; stat
 export type SchedulerState = { run_id: string; snapshot_hash: string; observed_at: string; last_tick_at: string | null; tick_count: number; dispatches: Dispatch[]; execution_performed: false };
 const label = (value: string) => value.replaceAll("_", " ");
 
-export function SchedulerStatus({ run }: { run: RunDetail }) {
+export function SchedulerStatus({ run, executionTasks = [] }: { run: RunDetail; executionTasks?: string[] }) {
   const [saved, setSaved] = useState<SchedulerState>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -24,7 +24,7 @@ export function SchedulerStatus({ run }: { run: RunDetail }) {
     } catch (e) { if (!signal.aborted) setError(e instanceof Error ? e.message : "Scheduling state could not load."); }
     finally { if (!signal.aborted) setLoading(false); }
   }, [run.id, run.project_id, run.snapshot_hash]);
-  useEffect(() => { const controller = new AbortController(); life.current = controller; void Promise.resolve().then(() => { if (!controller.signal.aborted) return load(controller.signal); }); return () => controller.abort(); }, [load]);
+  useEffect(() => { const controller = new AbortController(); life.current = controller; void Promise.resolve().then(() => { if (!controller.signal.aborted) return load(controller.signal); }); return () => controller.abort(); }, [load, run.revision]);
   return <section className="scheduler-status" aria-label="Scheduling and handoffs">
     <h3>Scheduling and handoffs</h3>
     <p>Leases establish temporary ownership. Acknowledgment confirms receipt; no engineering execution or completion has been verified.</p>
@@ -40,7 +40,7 @@ export function SchedulerStatus({ run }: { run: RunDetail }) {
           <h4>{task.definition.title}</h4>
           <p>{dispatch ? `Dispatch: ${label(dispatch.state)}` : task.eligibility === "eligible" ? "Eligible root · not queued" : "Waiting for prerequisites to complete with verified evidence"}</p>
           {dispatch && <p>Capability: {dispatch.required_capability} · attempts {dispatch.attempts} · fencing epoch {dispatch.fence_epoch}</p>}
-          {lease && <details><summary>{dispatch?.worker_name ?? "Registered worker"} · {label(lease.state)}</summary><p>Lease ID: {lease.id}</p><p>Worker ID: {lease.worker_id}</p><p>Lease expires: <time dateTime={lease.expires_at}>{new Date(lease.expires_at).toLocaleString()}</time></p><p>{lease.acknowledged_at ? "Worker handoff acknowledged. Awaiting an execution-capable agent." : "Handoff is available. Receipt has not been acknowledged."}</p>{lease.last_heartbeat_at && <p>Last accepted heartbeat: {new Date(lease.last_heartbeat_at).toLocaleString()}. A heartbeat is not useful-work evidence.</p>}</details>}
+          {lease && <details><summary>{dispatch?.worker_name ?? "Registered worker"} · {label(lease.state)}</summary><p>Lease ID: {lease.id}</p><p>Worker ID: {lease.worker_id}</p><p>Lease expires: <time dateTime={lease.expires_at}>{new Date(lease.expires_at).toLocaleString()}</time></p><p>{lease.acknowledged_at ? executionTasks.includes(task.id) ? "Worker handoff acknowledged. Actual sandbox checks are recorded in the delivery panel." : "Worker handoff acknowledged. No execution is certified by this receipt." : "Handoff is available. Receipt has not been acknowledged."}</p>{lease.last_heartbeat_at && <p>Last accepted heartbeat: {new Date(lease.last_heartbeat_at).toLocaleString()}. A heartbeat is not useful-work evidence.</p>}</details>}
           {dispatch?.state === "needs_reconciliation" && <p className="architect-warning">Worker ownership ended after acknowledgment. Manual reconciliation is required before safe redispatch.</p>}
           {dispatch?.state === "exhausted" && <p>Unacknowledged claim attempts exhausted. Ask the local operator to review; no task was executed.</p>}
         </li>;

@@ -264,7 +264,11 @@ def test_gate_b_preserves_real_native_failure_without_running_followup(tmp_path,
             (
                 "controlled-browser-failure",
                 [sys.executable, "-c", "assert False, 'controlled required B failure'"],
-                5,
+                # Native Python startup exceeded5s under the full Windows suite.
+                # Keep this finite; the exact underlying assertion must still
+                # exit1 and no following command may run. Provider limits do
+                # not change.
+                15,
             ),
             ("must-not-run", [sys.executable, "-c", "raise SystemExit(99)"], 5),
         ],

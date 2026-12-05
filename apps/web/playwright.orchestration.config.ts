@@ -5,7 +5,7 @@ export default defineConfig({
   // A measured90s total expired after the real saved ledger was already visible.
   // Keep individual action/navigation bounds short; assertions retain their5s limit.
   testDir: "./tests-orchestration", workers: 1, retries: 0, forbidOnly: true, timeout: 180000,
-  reporter: process.env.PLAYWRIGHT_JSON_OUTPUT_NAME ? [["list"], ["json"]] : "list",
+  reporter: "./tests/safe-reporter.ts",
   use: { baseURL: "http://localhost:3001", actionTimeout: 30000, navigationTimeout: 30000, trace: "off", screenshot: "off", serviceWorkers: "block" },
   projects: [
     { name: "chromium", use: { ...devices["Desktop Chrome"] } },

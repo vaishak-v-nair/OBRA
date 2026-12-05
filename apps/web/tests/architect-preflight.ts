@@ -4,6 +4,10 @@ import { execFileSync } from "node:child_process";
 import type { Project, User } from "../src/lib/api";
 import type { Plan } from "../src/lib/pm";
 import { createWorkspace, signup } from "./helpers";
+import { randomUUID } from "node:crypto";
+import { evidencePath } from "./evidence";
+import { errorCategory, safeRoute, writeDiagnostic } from "./diagnostic-safety.mjs";
+import { observeAPICall } from "./request-observation.mjs";
 
 export type Milestone = { at: string; event: string; path: string; [key: string]: unknown };
 export type PreflightProof = {
@@ -26,9 +30,21 @@ export function observeRoutes(page: Page, proof: PreflightProof) {
   });
 }
 export async function jsonGet<T>(page: Page, path: string): Promise<T> {
-  const response = await page.request.get(path);
-  expect(response.status(), `GET ${path} must succeed before the next preflight phase`).toBe(200);
-  return response.json() as Promise<T>;
+  const requestId = randomUUID(), started = performance.now();
+  const startedAt = new Date().toISOString();
+  let status: number | null = null;
+  try {
+    const response = await observeAPICall(() => page.request.get(path, { maxRetries: 0, headers: { "x-orba-request-id": requestId } }), path, requestId);
+    status = response.status();
+    if (status !== 200) throw new Error(`HTTP ${status}`);
+    return await response.json() as T;
+  } catch (error) {
+    const category = status && status !== 200 ? "http_error" : errorCategory(error);
+    const diagnostic = { event: "preflight_read_failed", at: new Date().toISOString(), started_at: startedAt, observation_source: "node_playwright_api", request_id: requestId, method: "GET", route: safeRoute(path), status, category, stage: status === 200 ? "response_body" : "request", elapsed_ms: Math.round(performance.now() - started), automatic_retries: 0 };
+    writeDiagnostic(evidencePath(`read-failure-${requestId}.json`), diagnostic);
+    // The Playwright API error embeds session headers in its call log. Do not rethrow it.
+    throw new Error(`GET ${safeRoute(path)} failed (${category}, status ${status ?? "unavailable"}, request ${requestId}). Preflight stopped before its next phase.`);
+  }
 }
 export async function expectProject(page: Page, project: Project, timeout = 15000) {
   await expect(page, `Project navigation must commit /projects/${project.id}; actual route is recorded in milestones`).toHaveURL(`http://localhost:3001/projects/${project.id}`, { timeout });

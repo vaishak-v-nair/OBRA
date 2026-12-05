@@ -1,7 +1,7 @@
 /** Mandatory REAL model-backed browser flow. No fixture-generated responses or intercepts. */
 import {test,expect} from "@playwright/test";
 import {execFileSync} from "node:child_process";
-import {writeFileSync} from "node:fs";
+import { publishEvidenceFile as writeFileSync } from "../tests/diagnostic-safety.mjs";
 import {evidencePath} from "../tests/evidence";
 import {signup,createWorkspace,signout} from "../tests/helpers";
 import {allowOneGeneration} from "../tests/generation-budget";

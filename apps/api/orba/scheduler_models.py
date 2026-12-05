@@ -20,6 +20,7 @@ from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from orba.db import Base
+from orba.human_control_contract import HUMAN_EVENTS
 
 CONTROL_EVENTS = (
     "dispatch_queued",
@@ -38,7 +39,9 @@ CONTROL_EVENTS = (
     "scheduler_recovered",
 )
 BASE_EVENTS = ("run_created", "run_awaiting_executor", "run_cancelled", "task_cancelled")
-EVENT_CHECK = "event_type IN (" + ",".join(repr(x) for x in BASE_EVENTS + CONTROL_EVENTS) + ")"
+EVENT_CHECK = (
+    "event_type IN (" + ",".join(repr(x) for x in BASE_EVENTS + CONTROL_EVENTS + HUMAN_EVENTS) + ")"
+)
 
 
 class WorkerIdentity(Base):
@@ -50,7 +53,7 @@ class WorkerIdentity(Base):
             ["projects.id", "projects.workspace_id"],
             name="fk_worker_project_scope",
         ),
-        CheckConstraint("worker_type='protocol_only'", name="worker_type"),
+        CheckConstraint("worker_type IN ('protocol_only','implementation_cli')", name="worker_type"),
         CheckConstraint(
             "max_leases BETWEEN 1 AND 4 AND credential_version > 0", name="worker_limits"
         ),
@@ -144,6 +147,15 @@ class TaskDispatch(Base):
 class TaskLease(Base):
     __tablename__ = "task_leases"
     __table_args__ = (
+        UniqueConstraint(
+            "id",
+            "task_id",
+            "run_id",
+            "project_id",
+            "worker_id",
+            "fence_epoch",
+            name="uq_lease_identity_fence",
+        ),
         ForeignKeyConstraint(
             ["dispatch_id", "task_id", "run_id", "project_id"],
             [

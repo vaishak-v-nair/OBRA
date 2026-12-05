@@ -1,7 +1,7 @@
 /** PAID OPT-IN ONLY. One real Architect generation, no controlled responses. */
 import {test,expect} from "@playwright/test";
 import {execFileSync} from "node:child_process";
-import {writeFileSync} from "node:fs";
+import { publishEvidenceFile as writeFileSync } from "../tests/diagnostic-safety.mjs";
 import {signup,createWorkspace} from "../tests/helpers";
 import {evidencePath} from "../tests/evidence";
 import {architectBoundary} from "../tests/architect-boundary";

@@ -1,7 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 export default defineConfig({
   testDir: "./tests", forbidOnly: true, fullyParallel: false, workers: 1, retries: 0,
-  reporter: process.env.PLAYWRIGHT_JSON_OUTPUT_NAME ? [["list"], ["json"]] : [["list"], ["html", { open: "never" }]],
+  reporter: "./tests/safe-reporter.ts",
   // Network traces include passwords/cookies. Keep auth credentials out of artifacts.
   // Safe home screenshots are captured explicitly by the regression test.
   use: { baseURL: "http://localhost:3001", trace: "off", screenshot: "off" },

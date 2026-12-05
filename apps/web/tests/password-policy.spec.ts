@@ -22,37 +22,37 @@ async function paste(page: Page, input: Locator, value: string) {
   await expect(input).toHaveValue(value);
 }
 
-test("new password boundaries reject fourteen and accept fifteen without composition rules", async ({page}) => {
+test("new password boundaries reject five and accept six without composition rules", async ({page}) => {
   const suffix = `${test.info().project.name}-${Date.now()}`;
   const password = await signupFields(page, `boundary-${suffix}@example.com`);
   let posts = 0;
   page.on("request", (r) => {if (r.method() === "POST" && r.url().endsWith("/auth/register")) posts++;});
-  await expect(password).toHaveAttribute("minlength", "15");
+  await expect(password).toHaveAttribute("minlength", "6");
   await expect(password).toHaveAttribute("autocomplete", "new-password");
   expect(await password.getAttribute("maxlength")).toBeNull();
   expect(await password.getAttribute("pattern")).toBeNull();
-  await expect(password).toHaveAccessibleDescription(/Use 15 to 128 characters/);
-  await password.fill("a".repeat(14));
+  await expect(password).toHaveAccessibleDescription(/Use 6 to 128 characters/);
+  await password.fill("a".repeat(5));
   await page.getByRole("button", {name: "Create account", exact: true}).click();
   expect(posts).toBe(0);
   // Bypass browser validation: the actual API must also reject this credential.
   const csrf = await (await page.request.get("/api/v1/auth/csrf")).json();
   const rejected = await page.request.post("/api/v1/auth/register", {
     headers: {Origin: "http://localhost:3001", "X-CSRF-Token": csrf.csrf_token},
-    data: {email: `server-boundary-${suffix}@example.com`, password: "a".repeat(14), display_name: "Rejected"},
+    data: {email: `server-boundary-${suffix}@example.com`, password: "a".repeat(5), display_name: "Rejected"},
   });
   expect(rejected.status()).toBe(422);
   expect((await rejected.json()).error.details.some((d: {field: string}) => d.field === "body.password")).toBe(true);
   expect((await page.request.get("/api/v1/auth/me")).status()).toBe(401);
-  // Fourteen astral code points have28 UTF-16 units; submit-time counting still rejects.
-  await password.fill("🔐".repeat(14));
+  // Five astral code points have10 UTF-16 units; submit-time counting still rejects.
+  await password.fill("🔐".repeat(5));
   await page.getByRole("button", {name: "Create account", exact: true}).click();
-  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Use a password of 15 to 128 characters.");
+  await expect(page.getByRole("main").getByRole("alert")).toHaveText("Use a password of 6 to 128 characters.");
   await expect(password).toHaveAttribute("aria-invalid", "true");
   await expect(password).toBeFocused();
   expect(posts).toBe(0);
   await expect(page.getByRole("button", {name: "Create account", exact: true})).toBeEnabled();
-  await password.fill("a".repeat(15));
+  await password.fill("a".repeat(6));
   await expect(page.getByRole("main").getByRole("alert")).toHaveCount(0);
   const created = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/auth/register"));
   await password.press("Tab");
@@ -63,7 +63,7 @@ test("new password boundaries reject fourteen and accept fifteen without composi
   expect(posts).toBe(1);
   await signout(page);
   const unicode = await signupFields(page, `unicode-boundary-${suffix}@example.com`);
-  await unicode.fill("🔐".repeat(15));
+  await unicode.fill("🔐".repeat(6));
   const unicodeCreated = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith("/auth/register"));
   await unicode.press("Enter");
   expect((await unicodeCreated).status()).toBe(201);
@@ -79,7 +79,7 @@ test("actual clipboard paste preserves over-limit values and full unicode passph
   for (const value of ["a".repeat(129), "🔐".repeat(129)]) {
     await paste(page, password, value);
     await password.press("Enter");
-    await expect(page.getByRole("main").getByRole("alert")).toHaveText("Use a password of 15 to 128 characters.");
+    await expect(page.getByRole("main").getByRole("alert")).toHaveText("Use a password of 6 to 128 characters.");
     await expect(password).toHaveValue(value);
     await expect(password).toBeFocused();
     expect(posts).toBe(0);

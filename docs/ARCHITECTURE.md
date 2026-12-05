@@ -1,4 +1,42 @@
+## Product delivery reset
+
+The current local vertical slice is documented in [PRIVATE_ALPHA.md](PRIVATE_ALPHA.md) and [PRODUCT_READINESS.md](PRODUCT_READINESS.md). It adds an explicit implementation worker, isolated single-file CLI execution, independent selected-case QA and authenticated artifact delivery. Genuine model-backed delivery and private-alpha release acceptance remain pending. Stage05C remains PARTIAL; historical stage reports below are retained unchanged. Optional dashboards and broad execution profiles are deferred.
+
 # ORBA architecture: planning and orchestration foundation
+
+Stage05C.4 adds a shared strict registry/identity contract and bounded collection
+preflight before expensive verification. Final aggregation reconciles its bound
+registry hashes and exact collected identities with actual JUnit results;native
+child success cannot substitute for successful aggregation. Existing gate locks
+initialize only when empty and retain their bytes thereafter. Runtime approval,
+scheduler,worker and strict SQL-proof services remain unchanged.
+See [registry contract and evidence](VERIFICATION_STAGE05C4.md).
+
+Stage05C.3 publication uses strict UTF8 JSON and decoded-member uniqueness before
+writing the validated bytes. Object receipts finish serialization before opening
+exclusive destinations. A strict canonical proposed-Endpoint role permits
+authorization requirements prose without exempting real headers or credentials.
+Nested attachments,header records/pairs and diagnostic echoes remain protected.
+SafeReporter preserves exact identities or fails publication through the shared
+writer. Runtime approval,scheduler,fencing and SQL-proof services are unchanged.
+See [publication contract and verification](VERIFICATION_STAGE05C3.md).
+
+Stage05C.2 adds a narrow saved-PRD response-completion boundary and credential-safe
+diagnostic producers, with explicit read recovery and unchanged human/worker
+authorization. See [transport and reporting contract](VERIFICATION_STAGE05C2.md).
+An initial history-read failure keeps the brief form visible with generation
+disabled. Only a successful explicit Check status restores admission. Previously
+loaded content remains identified as unconfirmed until its read succeeds.
+
+The focused05C verification repair makes API/SQL nested projections explicit;
+it changes no execution or ownership behavior. See
+[the projection contract and verification record](VERIFICATION_STAGE05C_REPAIR.md).
+
+Stage05C adds version-bound human dispatch permission, scheduling pause/resume,
+terminal cancellation and explicit reconciliation of uncertain acknowledged
+ownership. See [the human-control state and security contract](ARCHITECTURE_STAGE05C.md).
+These controls neither execute tasks nor certify their outcomes. Prior approved
+sources and append-only histories remain authoritative.
 
 Stage05B extends the existing foundation with durable PostgreSQL dispatch, scoped
 worker credentials, atomic leases, monotonic fencing and versioned handoff receipts.

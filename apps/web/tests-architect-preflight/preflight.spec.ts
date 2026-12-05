@@ -1,6 +1,6 @@
 /** No provider double response: only real source setup/approval and dispatch denial. */
 import { test, expect } from "@playwright/test";
-import { writeFileSync } from "node:fs";
+import { publishEvidenceFile as writeFileSync } from "../tests/diagnostic-safety.mjs";
 import { architectBoundary } from "../tests/architect-boundary";
 import { architectPreflight, observeRoutes, preflightProof, testCommand } from "../tests/architect-preflight";
 import { evidencePath } from "../tests/evidence";
