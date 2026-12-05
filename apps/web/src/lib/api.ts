@@ -61,7 +61,7 @@ export const projects = {
 };
 
 /** Authenticated binary read; deliberately separate from JSON requests. No retry. */
-export async function downloadArtifact(projectId: string, artifactId: string, signal?: AbortSignal) {
+export async function downloadArtifact(projectId: string, artifactId: string, expectedHash: string, signal?: AbortSignal) {
   const epoch = authEpoch;
   const response = await fetch(`/api/v1/projects/${projectId}/delivery-artifacts/${artifactId}`, {
     credentials: "same-origin", cache: "no-store", signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(20000)]) : AbortSignal.timeout(20000),
@@ -74,8 +74,10 @@ export async function downloadArtifact(projectId: string, artifactId: string, si
   const data = await response.arrayBuffer();
   if (data.byteLength > 131072) throw new Error("Artifact exceeded the allowed size.");
   const hash = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", data)), byte => byte.toString(16).padStart(2, "0")).join("");
-  if (hash !== response.headers.get("x-orba-artifact-sha256")) throw new Error("Artifact checksum failed. No file was downloaded.");
+  if (hash !== response.headers.get("x-orba-artifact-sha256") || hash !== expectedHash) throw new Error("Artifact checksum failed. No file was downloaded.");
+  if (signal?.aborted || epoch !== authEpoch) throw new Error("Delivery context changed. No file was downloaded.");
   const url = URL.createObjectURL(new Blob([data], { type: "application/zip" }));
   try { const link = document.createElement("a"); link.href = url; link.download = `orba-${artifactId}.zip`; link.click(); }
   finally { URL.revokeObjectURL(url); }
+  return hash;
 }

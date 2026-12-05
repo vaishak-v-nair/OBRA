@@ -9,7 +9,7 @@ from uuid import UUID, uuid4
 from fastapi import Depends, FastAPI, Query, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from sqlalchemy import select, text
+from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from starlette.concurrency import run_in_threadpool
@@ -19,7 +19,7 @@ from orba.architect import router as architect_router
 from orba.architect_service import expire_architect_runs
 from orba.auth import router as auth_router
 from orba.config import Settings
-from orba.db import get_session, make_engine
+from orba.db import Base, get_session, make_engine
 from orba.delivery import router as delivery_router
 from orba.human_controls import router as human_controls_router
 from orba.models import Project
@@ -185,27 +185,10 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     @app.get("/health/ready")
     def ready(session: Annotated[Session, Depends(get_session)]):
-        # Check both connectivity and the migrated schema required to serve projects.
-        session.execute(
-            text(
-                "SELECT p.id,p.title,p.description,p.status,p.created_at,p.updated_at,p.workspace_id,p.creator_id,s.token_hash,u.email,w.is_legacy,m.role,i.token_hash,a.key,r.deadline_at,r.status,pl.content_hash,pl.revision,e.plan_id,st.epic_id,c.story_id FROM projects p CROSS JOIN sessions s CROSS JOIN users u CROSS JOIN workspaces w CROSS JOIN workspace_members m CROSS JOIN workspace_invitations i CROSS JOIN login_attempts a CROSS JOIN product_manager_runs r CROSS JOIN product_plans pl CROSS JOIN product_epics e CROSS JOIN product_stories st CROSS JOIN product_acceptance_criteria c LIMIT 0"
-            )
-        )
-        session.execute(
-            text(
-                "SELECT ar.source_plan_id,av.revision,ac.architecture_id,t.planning_state,d.prerequisite_id,tr.story_id FROM architect_runs ar CROSS JOIN architecture_versions av CROSS JOIN architecture_components ac CROSS JOIN engineering_tasks t CROSS JOIN task_dependencies d CROSS JOIN requirement_traces tr LIMIT 0"
-            )
-        )
-        session.execute(
-            text(
-                "SELECT r.snapshot_hash,t.execution_status,d.prerequisite_id,e.sequence FROM orchestration_runs r CROSS JOIN orchestration_tasks t CROSS JOIN orchestration_dependencies d CROSS JOIN orchestration_events e LIMIT 0"
-            )
-        )
-        session.execute(
-            text(
-                "SELECT s.tick_count,w.enabled,c.version,d.fence_epoch,l.state,h.checksum,r.request_id,b.accepted_at FROM scheduler_state s CROSS JOIN worker_identities w CROSS JOIN worker_credentials c CROSS JOIN task_dispatches d CROSS JOIN task_leases l CROSS JOIN handoff_records h CROSS JOIN worker_claim_requests r CROSS JOIN lease_heartbeats b LIMIT 0"
-            )
-        )
+        # Routers register the runtime models before this probe runs. Select every
+        # mapped column so an older schema cannot appear ready; LIMIT 0 reads no data.
+        for table in Base.metadata.tables.values():
+            session.execute(select(table).limit(0))
         return {"status": "ready"}
 
     @app.post(

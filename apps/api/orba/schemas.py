@@ -53,7 +53,7 @@ def non_blank_password(value: str) -> str:
 # Credential writes (including future change/reset schemas) use this type.
 # Login and eligible hash-parameter upgrades must accept existing credentials.
 NewPassword = Annotated[
-    str, Field(min_length=15, max_length=128), AfterValidator(non_blank_password)
+    str, Field(min_length=6, max_length=128), AfterValidator(non_blank_password)
 ]
 
 

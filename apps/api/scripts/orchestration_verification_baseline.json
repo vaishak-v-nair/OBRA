@@ -419,9 +419,9 @@
     "tests/test_orchestration_verification.py::test_receipt_contract_rejects_fake_stale_incomplete_and_failed_evidence[wrong_stage]",
     "tests/test_orchestration_verification.py::test_gate_c_cannot_certify_missing_local_or_controlled_evidence",
     "tests/test_orchestration_verification.py::test_orchestration_gate_environment_cannot_inherit_runtime_credentials",
-    "tests/test_password_policy.py::test_fourteen_character_registration_is_rejected_without_rows",
-    "tests/test_password_policy.py::test_fifteen_lowercase_characters_register_with_real_hash_and_session",
-    "tests/test_password_policy.py::test_invalid_new_credentials_preserve_existing_user_and_session[legacy-length-new]",
+    "tests/test_password_policy.py::test_five_character_registration_is_rejected_without_rows",
+    "tests/test_password_policy.py::test_six_lowercase_characters_register_with_real_hash_and_session",
+    "tests/test_password_policy.py::test_invalid_new_credentials_preserve_existing_user_and_session[below-minimum-new]",
     "tests/test_password_policy.py::test_invalid_new_credentials_preserve_existing_user_and_session[too-long]",
     "tests/test_password_policy.py::test_invalid_new_credentials_preserve_existing_user_and_session[whitespace]",
     "tests/test_password_policy.py::test_invalid_new_credentials_preserve_existing_user_and_session[empty]",
@@ -717,17 +717,17 @@
     ],
     [
       "password-policy.spec.ts",
-      "new password boundaries reject fourteen and accept fifteen without composition rules",
+      "new password boundaries reject five and accept six without composition rules",
       "chromium"
     ],
     [
       "password-policy.spec.ts",
-      "new password boundaries reject fourteen and accept fifteen without composition rules",
+      "new password boundaries reject five and accept six without composition rules",
       "mobile"
     ],
     [
       "password-policy.spec.ts",
-      "new password boundaries reject fourteen and accept fifteen without composition rules",
+      "new password boundaries reject five and accept six without composition rules",
       "tablet"
     ],
     [

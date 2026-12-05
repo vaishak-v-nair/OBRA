@@ -2,12 +2,14 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, downloadArtifact } from "@/lib/api";
-import { delivery, type DeliveryCheck, type DeliveryRecord } from "@/lib/delivery";
+import { delivery, deliveryLabel, type DeliveryCheck, type DeliveryRecord } from "@/lib/delivery";
 import type { RunDetail } from "@/lib/orchestration";
 import { useSession } from "@/components/session";
 import { Button } from "@/components/ui/button";
 
 function failureMessage(code: string) {
+  if (code === "provider_http_504") return "The provider returned HTTP 504. No source was accepted from that request. Its internal processing outcome is unknown; no automatic retry or replacement request occurs.";
+  if (code === "provider_authentication_failed") return "The provider rejected authentication or access. Ask the operator to check configuration. No automatic retry occurs.";
   if (code === "provider_failed") return "The model request failed. No generated source was accepted, no code was executed, and no artifact was created for this attempt. Its one-request allowance is consumed; ORBA will not retry automatically.";
   if (code === "provider_outcome_unknown") return "The model request timed out or its outcome is unknown. The provider may have processed it, but ORBA accepted no source and executed no code for this attempt. No artifact is available. Its one-request allowance is consumed; ORBA will not retry automatically.";
   if (code === "provider_response_invalid") return "The model response did not satisfy the implementation contract. No source was accepted, no code was executed, and no artifact was created for this attempt. Its one-request allowance is consumed; ORBA will not retry automatically.";
@@ -44,6 +46,9 @@ export function DeliveryPanel({ run, blocked = false, onObserved }: { run: RunDe
       const unresolved = sessionStorage.getItem(storage);
       if (unresolved && saved.items.some(item => item.request_id === unresolved)) { sessionStorage.removeItem(storage); setPending(""); setNotice("The original approval was found. No request was repeated."); }
       else if (unresolved) { setPending(unresolved); setNotice("No receipt for the unconfirmed request is visible yet. Keep its ID and ask the operator before another approval."); }
+    } catch (failure) {
+      if (!signal.aborted) { setRecords([]); onObserved([]); }
+      throw failure;
     } finally { if (!signal.aborted) setLoading(false); }
   }, [run.project_id, run.id, run.snapshot_hash, run.tasks, storage, onObserved]);
   useEffect(() => {
@@ -104,12 +109,27 @@ export function DeliveryPanel({ run, blocked = false, onObserved }: { run: RunDe
     {!reviewer && <p>Owner or Admin approval is required. You can inspect authorized delivery records.</p>}
     {records.map(record => <article key={record.id} className="delivery-record">
       <h4>{run.tasks.find(item => item.id === record.contract.task_id)?.definition.title ?? record.contract.task_id}</h4>
-      <p>{record.attempt ? record.attempt.state.replaceAll("_", " ") : "Approved · awaiting execution worker"}</p>
+      <p role="status">{deliveryLabel(record)}</p>
       <p className="form-note">Delivery {record.id} · approved by {record.contract.actor_id} · {new Date(record.contract.approved_at).toLocaleString()}</p>
       <p>Selected checks only. Broader task acceptance remains unassessed.</p>
+      {record.attempt?.source && <p>{record.attempt.source.origin === "controlled_source" ? "CONTROLLED-SOURCE TESTING — no AI generation is certified." : "Gemini response accepted. Generation alone does not prove correctness."}</p>}
+      {record.attempt && <p className="form-note">Assigned implementation worker: {record.attempt.worker.id}. Independent QA uses the approved examples, not the model’s completion claims.</p>}
+      {record.attempt && <ul aria-label="Persisted delivery facts">
+        <li>Generation adapter invoked: {record.attempt.facts.generation_requested ? "Observed; provider outcome is separate" : "Not confirmed"}</li>
+        <li>Source accepted: {record.attempt.facts.source_accepted ? "Yes" : "Not confirmed"}</li>
+        <li>Files materialized: {record.attempt.facts.files_materialized ? "Observed" : "Not confirmed"}</li>
+        <li>Execution started: {record.attempt.facts.execution_started ? "Observed" : "Not confirmed"}</li>
+        <li>Execution finished: {record.attempt.facts.execution_finished ? "Observed" : "Not confirmed"}</li>
+        <li>Independent QA completed: {record.attempt.facts.qa_completed ? "Yes" : "Not confirmed"}</li>
+        <li>Artifact integrity verified: {record.attempt.facts.artifact_verified ? "Yes" : "Not confirmed"}</li>
+      </ul>}
       {record.attempt?.error_code && <p role="alert">{failureMessage(record.attempt.error_code)}</p>}
       {record.attempt?.qa && <div className="delivery-table"><table><caption>Actual independent QA results</caption><thead><tr><th>Check</th><th>Result</th><th>Process exit</th><th>Duration</th></tr></thead><tbody>{record.attempt.qa.results.map(result => <tr key={result.name}><td>{result.name}</td><td>{result.status}</td><td>{result.observed_exit_code ?? "Unknown"}</td><td>{result.duration_ms} ms</td></tr>)}</tbody></table></div>}
-      {record.attempt?.artifact_id && <><p className="form-note">ZIP SHA-256: <code>{record.attempt.artifact_sha256}</code></p><p className="form-note">{record.attempt.artifact_download_available ? `Download window ends ${record.attempt.artifact_download_expires_at}.` : "The artifact download window has ended. Delivery history is retained; contact your operator."}</p><Button variant="outline" disabled={busy || !record.attempt.artifact_download_available} onClick={() => void action(() => downloadArtifact(run.project_id, record.attempt!.artifact_id!, life.current?.signal))}>Download untrusted source ZIP</Button></>}
+      {record.attempt?.facts.artifact_verified && record.attempt.artifact_id && <><p className="form-note">ZIP SHA-256: <code>{record.attempt.artifact_sha256}</code></p><p className="form-note">{record.attempt.artifact_download_available ? `Download window ends ${record.attempt.artifact_download_expires_at}.` : "The artifact download window has ended. Delivery history is retained; contact your operator."}</p><Button variant="outline" disabled={busy || !record.attempt.artifact_download_available} onClick={() => void action(async () => {
+        const hash = await downloadArtifact(run.project_id, record.attempt!.artifact_id!, record.attempt!.artifact_sha256!, life.current?.signal);
+        await delivery.confirmDownload(run.project_id, record.attempt!.artifact_id!, hash, life.current?.signal);
+        if (life.current) await load(life.current.signal);
+      })}>Download untrusted source ZIP</Button></>}
       {record.attempt && <details><summary>Recorded attempt history</summary><ol>{record.attempt.events.map(event => <li key={event.sequence}>#{event.sequence} {event.kind.replaceAll("_", " ")} · <time dateTime={event.occurred_at}>{new Date(event.occurred_at).toLocaleString()}</time></li>)}</ol></details>}
     </article>)}
   </section>;

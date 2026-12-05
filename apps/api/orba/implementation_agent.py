@@ -7,6 +7,7 @@ import json
 import httpx
 from google import genai
 from google.genai import types
+from google.genai.errors import APIError
 from pydantic import ValidationError
 
 from orba.delivery_contract import CodeBundle
@@ -27,6 +28,8 @@ class AgentFailure(Exception):
 
 
 class GeminiImplementationAgent:
+    source_kind = "gemini_response"
+
     def __init__(self, settings, *, allow_paid=False):
         if not allow_paid:
             raise AgentFailure("paid_request_not_authorized")
@@ -34,16 +37,20 @@ class GeminiImplementationAgent:
             raise AgentFailure("implementation_configuration_missing")
         self.settings = settings
 
-    def generate(self, spec):
+    def generate(self, spec, *, on_request=None):
         if spec["model"] != self.settings.implementation_model:
             raise AgentFailure("approved_model_mismatch")
         if spec["prompt_hash"] != PROMPT_HASH:
             raise AgentFailure("approved_prompt_mismatch")
-        if len(json.dumps(spec, ensure_ascii=False).encode("utf-8")) > 65536:
+        # Conservative wire-byte admission, not a claimed exact provider token count.
+        if (
+            len(json.dumps(spec, ensure_ascii=False).encode("utf-8")) + len(PROMPT.encode()) + 1024
+            > 8192
+        ):
             raise AgentFailure("implementation_input_too_large")
-        return asyncio.run(self._generate(spec))
+        return asyncio.run(self._generate(spec, on_request=on_request))
 
-    async def _generate(self, spec):
+    async def _generate(self, spec, *, on_request=None):
         try:
             async with asyncio.timeout(45):
                 async with httpx.AsyncClient(
@@ -60,6 +67,8 @@ class GeminiImplementationAgent:
                         ),
                     )
                     try:
+                        if on_request:
+                            on_request()
                         response = await client.aio.models.generate_content(
                             model=spec["model"],
                             contents=json.dumps(spec, ensure_ascii=False),
@@ -86,7 +95,18 @@ class GeminiImplementationAgent:
                         )
                         if not response.text or len(response.text.encode("utf-8")) > 65536:
                             raise AgentFailure("provider_response_invalid")
-                        bundle = CodeBundle.model_validate_json(response.text)
+
+                        def members(pairs):
+                            value = {}
+                            for key, item in pairs:
+                                if key in value:
+                                    raise ValueError("duplicate_source_member")
+                                value[key] = item
+                            return value
+
+                        bundle = CodeBundle.model_validate(
+                            json.loads(response.text, object_pairs_hook=members)
+                        )
                         usage = response.usage_metadata
                         metadata = {
                             "provider": "google-gemini",
@@ -104,7 +124,18 @@ class GeminiImplementationAgent:
             raise
         except (TimeoutError, httpx.TransportError):
             raise AgentFailure("provider_outcome_unknown") from None
-        except (ValidationError, UnicodeError):
+        except APIError as exc:
+            code = (
+                "provider_http_504"
+                if exc.code == 504
+                else (
+                    "provider_authentication_failed"
+                    if exc.code in {401, 403}
+                    else "provider_failed"
+                )
+            )
+            raise AgentFailure(code) from None
+        except (ValidationError, ValueError, UnicodeError):
             raise AgentFailure("provider_response_invalid") from None
         except Exception:  # noqa: BLE001 - trust boundary: discard private exception bodies
             # Provider exceptions may contain bodies, keys or private task text.

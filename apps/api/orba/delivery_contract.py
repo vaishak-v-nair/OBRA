@@ -9,7 +9,7 @@ import json
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import Field, StrictBool, model_validator
+from pydantic import AwareDatetime, ConfigDict, Field, StrictBool, model_validator
 
 from orba.scheduler_schemas import Contract, Hash, Positive
 
@@ -58,13 +58,18 @@ class DeliveryInput(Contract):
 
 
 class CodeBundle(Contract):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True, frozen=True)
     main_py: Annotated[str, Field(strict=True, min_length=1, max_length=32768)]
     readme_md: Annotated[str, Field(strict=True, min_length=1, max_length=8192)]
 
     @model_validator(mode="after")
     def safe_unicode(self):
         for value, maximum in ((self.main_py, 32768), (self.readme_md, 8192)):
-            if "\x00" in value or len(value.encode("utf-8", errors="strict")) > maximum:
+            if (
+                not value.strip()
+                or "\x00" in value
+                or len(value.encode("utf-8", errors="strict")) > maximum
+            ):
                 raise ValueError("Source must be bounded UTF-8 text without NUL bytes.")
         return self
 
@@ -81,18 +86,56 @@ class ExecutionBinding(Contract):
 class CheckResult(Contract):
     name: str
     status: Literal["passed", "failed", "timeout", "output_limit", "sandbox_failed"]
-    observed_exit_code: int | None
+    observed_exit_code: Annotated[int, Field(strict=True)] | None
     stdout_sha256: Hash
     stderr_sha256: Hash
     duration_ms: Annotated[int, Field(strict=True, ge=0)]
-    container_started: bool
+    container_started: StrictBool
+    execution: "ExecutionEvidence | None" = None
+
+
+class ExecutionEvidence(Contract):
+    container_id: Annotated[str, Field(strict=True, pattern=r"^[0-9a-f]{64}$")]
+    started_at: AwareDatetime
+    finished_at: AwareDatetime | None
+    source_hashes: dict[str, Hash]
+    stdin_sha256: Hash
+    command: list[str]
+    image: Literal[IMAGE] = IMAGE
+    limits: Literal["docker_cli_limits_v1"] = "docker_cli_limits_v1"
+    transport_outcome: Literal["finished", "timeout", "output_limit"]
+    transport_exit_code: Annotated[int, Field(strict=True)]
+
+
+class MaterializationEvidence(Contract):
+    container_id: Annotated[str, Field(strict=True, pattern=r"^[0-9a-f]{64}$")]
+    source_hashes: dict[str, Hash]
+    started_at: AwareDatetime
+    finished_at: AwareDatetime
+    exit_code: Annotated[int, Field(strict=True, ge=0, le=0)]
 
 
 class QAReport(Contract):
     profile: Literal["python_cli_stdio_v1"] = PROFILE
     scope: Literal["human_approved_examples_only"] = "human_approved_examples_only"
-    all_checks_passed: bool
+    all_checks_passed: StrictBool
     results: list[CheckResult]
     source_hashes: dict[str, str]
     image: Literal[IMAGE] = IMAGE
     broader_acceptance: Literal["unassessed"] = "unassessed"
+    checks_sha256: Hash | None = None
+    materialization: MaterializationEvidence | None = None
+
+
+class DownloadReceipt(Contract):
+    request_id: UUID
+    sha256: Hash
+
+
+class ProviderEvidence(Contract):
+    provider: Literal["google-gemini", "controlled_test_dependency"]
+    model: str
+    attempts: Annotated[int, Field(strict=True, ge=1, le=1)]
+    prompt_version: str | None = None
+    input_tokens: Annotated[int, Field(strict=True, ge=0)] | None = None
+    output_tokens: Annotated[int, Field(strict=True, ge=0)] | None = None

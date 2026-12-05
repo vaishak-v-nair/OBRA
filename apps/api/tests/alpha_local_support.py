@@ -97,7 +97,9 @@ def main():
                 worker_id, run_id, task_id = worker.id, spec.run_id, spec.task_id
 
             class Failure:
-                def generate(self, spec):
+                def generate(self, spec, *, on_request=None):
+                    if on_request:
+                        on_request()
                     raise AgentFailure("provider_outcome_unknown")
 
             try:

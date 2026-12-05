@@ -1,6 +1,16 @@
 import Link from "next/link";
-import { ArrowUpRight, FolderPlus, Lightbulb, MoveUpRight, Sprout } from "lucide-react";
+import { ArrowUpRight, FolderKanban } from "lucide-react";
 import { ProjectForm } from "@/components/project-form";
 export default function Home() {
-  return <div className="home"><div className="home-intro"><div className="intro-symbol" aria-hidden="true"><Sprout size={30} strokeWidth={1.4} /></div><p className="eyebrow">A LITTLE CLARITY. A LOT OF POSSIBILITY.</p><h1>What would you like<br className="desktop-break" /> to build today?</h1><p className="home-subtitle">Your workspace for planning, building, testing, and delivering software with AI.</p></div><div className="home-workarea"><ProjectForm /><div className="idea-grid"><Link href="/projects/new" className="idea-card"><FolderPlus size={20} /><strong>Start a project</strong><p>Turn a fresh idea into a place to build.</p><ArrowUpRight size={16} className="card-arrow" /></Link><Link href="/projects" className="idea-card"><Lightbulb size={20} /><strong>Pick up where you left off</strong><p>Find your ideas, all in one workspace.</p><ArrowUpRight size={16} className="card-arrow" /></Link></div><div className="home-footnote"><span className="footnote-line" /><span>Your next great project starts here</span><MoveUpRight size={13} /><span className="footnote-line" /></div></div></div>;
+  return <div className="home home-start">
+    <div className="home-intro"><h1>What would you like<br className="desktop-break" /> to build today?</h1><p className="home-subtitle">Start with a project brief. Review what to build before you approve how to build it.</p></div>
+    <div className="home-workarea"><ProjectForm />
+      <section className="workflow-guide" aria-labelledby="workflow-heading"><h2 id="workflow-heading">From brief to delivery</h2><ol>
+        <li><strong>Review the Product Plan</strong><p>Generate requirements from your brief, resolve questions, and approve a saved version.</p></li>
+        <li><strong>Approve the Architecture</strong><p>Review the technical design and task graph against your approved requirements.</p></li>
+        <li><strong>Prepare a delivery attempt</strong><p>Open Execution Plan to select an eligible task and define its checks. The local alpha supports Python CLI artifacts.</p></li>
+      </ol><p className="form-note">You choose when to generate and what to approve. Starting a project saves your brief without calling a model.</p></section>
+      <Link href="/projects" className="continue-projects"><FolderKanban size={20} /><span><strong>Continue an existing project</strong><span>Open saved plans, approvals and delivery results.</span></span><ArrowUpRight size={18} aria-hidden="true" /></Link>
+    </div>
+  </div>;
 }

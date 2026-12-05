@@ -7,9 +7,9 @@ from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from sqlalchemy import select
 
-from orba.delivery_contract import DeliveryInput
-from orba.delivery_models import DeliveryArtifact, DeliveryAttempt, DeliverySpec
-from orba.delivery_service import approve, read_spec
+from orba.delivery_contract import DeliveryInput, DownloadReceipt
+from orba.delivery_models import DeliveryArtifact, DeliveryAttempt, DeliveryEvent, DeliverySpec
+from orba.delivery_service import add_event, approve, artifact_is_verified, read_spec
 from orba.orchestration_service import get_run
 from orba.pm import detach
 from orba.security import DB, Identity, authorized_project, csrf_guard
@@ -92,7 +92,16 @@ def download(
                 "The artifact download window has ended. Contact your operator. Delivery history is retained.",
             )
         body = bytes(artifact.body)
-        if hashlib.sha256(body).hexdigest() != artifact.sha256:
+        attempt = db.get(DeliveryAttempt, artifact.attempt_id)
+        spec = db.get(DeliverySpec, attempt.spec_id)
+        events = db.scalars(
+            select(DeliveryEvent)
+            .where(DeliveryEvent.attempt_id == attempt.id)
+            .order_by(DeliveryEvent.sequence)
+        ).all()
+        if hashlib.sha256(body).hexdigest() != artifact.sha256 or not artifact_is_verified(
+            spec, attempt, artifact, events
+        ):
             raise HTTPException(503, "Artifact integrity check failed.")
         return Response(
             body,
@@ -104,3 +113,65 @@ def download(
                 "X-Orba-Artifact-SHA256": artifact.sha256,
             },
         )
+
+
+@router.post("/delivery-artifacts/{artifact_id}/receipt", dependencies=[Depends(csrf_guard)])
+def confirm_download(
+    project_id: UUID,
+    artifact_id: UUID,
+    payload: DownloadReceipt,
+    request: Request,
+    identity: Identity,
+    session: DB,
+):
+    """An authenticated browser report, never authority for QA or task completion."""
+    from orba.scheduler_service import coordination, lock_run
+
+    actor, _ = detach(identity, session)
+    with phase(request.app.state.engine) as db:
+        coordination(db, request.app.state.settings.scheduler_policy())
+        authorized_project(db, project_id, actor)
+        artifact = db.scalar(
+            select(DeliveryArtifact)
+            .join(DeliveryAttempt)
+            .where(DeliveryArtifact.id == artifact_id, DeliveryAttempt.project_id == project_id)
+        )
+        if not artifact:
+            raise HTTPException(404, "Artifact not found.")
+        attempt = db.get(DeliveryAttempt, artifact.attempt_id)
+        lock_run(db, attempt.run_id)
+        spec = db.get(DeliverySpec, attempt.spec_id)
+        events = db.scalars(
+            select(DeliveryEvent)
+            .where(DeliveryEvent.attempt_id == attempt.id)
+            .order_by(DeliveryEvent.sequence)
+        ).all()
+        if payload.sha256 != artifact.sha256 or not artifact_is_verified(
+            spec, attempt, artifact, events
+        ):
+            raise HTTPException(409, "Download evidence does not match a verified artifact.")
+        details = {
+            "request_id": str(payload.request_id),
+            "actor_id": str(actor),
+            "artifact_id": str(artifact.id),
+            "sha256": artifact.sha256,
+            "observer": "authenticated_browser_report",
+        }
+        prior = next(
+            (
+                e
+                for e in events
+                if e.kind == "download_verified"
+                and e.details.get("request_id") == str(payload.request_id)
+            ),
+            None,
+        )
+        if prior and prior.details != details:
+            raise HTTPException(409, "Download receipt ID belongs to different evidence.")
+        if not prior:
+            add_event(db, attempt, "download_verified", details=details, observation=True)
+        return {
+            "download_verified": True,
+            "observer": "authenticated_browser_report",
+            "task_completion_certified": False,
+        }

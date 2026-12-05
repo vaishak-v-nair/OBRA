@@ -104,6 +104,7 @@ class DeliveryAttempt(Base):
     error_code: Mapped[str | None] = mapped_column(String(64))
     provider: Mapped[dict | None] = mapped_column(JSONB)
     qa: Mapped[dict | None] = mapped_column(JSONB)
+    source: Mapped[dict | None] = mapped_column(JSONB)
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )
@@ -118,7 +119,7 @@ class DeliveryEvent(Base):
         UniqueConstraint("attempt_id", "sequence", name="uq_delivery_event_sequence"),
         CheckConstraint("sequence > 0", name="delivery_event_sequence"),
         CheckConstraint(
-            "kind IN ('provider_reserved','code_received','qa_running','checks_passed','checks_failed','failed','uncertain')",
+            "kind IN ('provider_reserved','code_received','qa_running','checks_passed','checks_failed','failed','uncertain','generation_requested','files_materialized','execution_started','execution_finished','qa_completed','download_verified')",
             name="delivery_event_kind",
         ),
     )
@@ -126,6 +127,7 @@ class DeliveryEvent(Base):
     attempt_id: Mapped[UUID] = mapped_column(ForeignKey("delivery_attempts.id"))
     sequence: Mapped[int]
     kind: Mapped[str] = mapped_column(String(32))
+    details: Mapped[dict | None] = mapped_column(JSONB)
     occurred_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), server_default=func.clock_timestamp()
     )

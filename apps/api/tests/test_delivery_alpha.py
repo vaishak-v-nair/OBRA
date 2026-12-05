@@ -272,9 +272,12 @@ def test_legacy_claim_hash_and_replay_remain_unchanged(client):
 
 class ControlledAgent:
     calls = 0
+    source_kind = "controlled_source"
 
-    def generate(self, spec):
+    def generate(self, spec, *, on_request=None):
         self.calls += 1
+        if on_request:
+            on_request()
         return CodeBundle(
             main_py="import sys; print(sys.stdin.read().upper(),end='')",
             readme_md="Run python main.py. Controlled test source.",
@@ -305,8 +308,13 @@ def test_real_postgres_worker_docker_qa_and_authenticated_zip(client):
     )
     assert [e["kind"] for e in attempt["events"]] == [
         "provider_reserved",
+        "generation_requested",
         "code_received",
         "qa_running",
+        "files_materialized",
+        "execution_started",
+        "execution_finished",
+        "qa_completed",
         "checks_passed",
     ]
     response = client.get(f"/api/v1/projects/{project}/delivery-artifacts/{attempt['artifact_id']}")
@@ -371,8 +379,8 @@ def test_revocation_before_code_publication_withholds_artifact(client):
     engine, policy = client.app.state.engine, client.app.state.settings.scheduler_policy()
 
     class RevokedAgent(ControlledAgent):
-        def generate(self, spec):
-            result = super().generate(spec)
+        def generate(self, spec, *, on_request=None):
+            result = super().generate(spec, on_request=on_request)
             with phase(engine) as db:
                 alter_worker(db, worker_id, "revoke", policy)
             return result
@@ -397,8 +405,10 @@ def test_failed_provider_does_not_publish_or_repeat_a_model_allowance(client, co
     class FailedAgent:
         calls = 0
 
-        def generate(self, spec):
+        def generate(self, spec, *, on_request=None):
             self.calls += 1
+            if on_request:
+                on_request()
             raise AgentFailure(code)
 
     agent = FailedAgent()

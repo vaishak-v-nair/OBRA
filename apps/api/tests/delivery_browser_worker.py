@@ -7,6 +7,7 @@ import argparse
 import hashlib
 import json
 import os
+from pathlib import Path
 from uuid import UUID
 
 from sqlalchemy import select, text
@@ -14,8 +15,8 @@ from sqlalchemy.orm import Session
 
 from orba.config import Settings
 from orba.db import make_engine
-from orba.delivery_contract import content_hash
-from orba.delivery_models import DeliveryArtifact, DeliveryAttempt, DeliverySpec
+from orba.delivery_contract import CodeBundle, content_hash
+from orba.delivery_models import DeliveryArtifact, DeliveryAttempt, DeliveryEvent, DeliverySpec
 from orba.delivery_sandbox import DockerSandbox, SandboxError
 from orba.delivery_worker import run_once
 from orba.implementation_agent import AgentFailure
@@ -43,6 +44,11 @@ def persisted_audit(engine, spec_id):
             assert lease.fence_epoch == attempt.fence_epoch and lease.acknowledged_at is not None
             task = db.get(OrchestrationTask, spec.task_id)
             assert task is not None and task.execution_status == "awaiting_executor"
+            assert task.definition == spec.contract["task"]
+            assert attempt.source is None or attempt.source["hashes"] == {
+                name: hashlib.sha256(body.encode()).hexdigest()
+                for name, body in attempt.source["files"].items()
+            }
             artifact = db.scalar(
                 select(DeliveryArtifact).where(DeliveryArtifact.attempt_id == attempt.id)
             )
@@ -59,6 +65,17 @@ def persisted_audit(engine, spec_id):
                 "state": attempt.state,
                 "error_code": attempt.error_code,
                 "qa": attempt.qa,
+                "source_hashes": attempt.source["hashes"] if attempt.source else None,
+                "source_origin": attempt.source["origin"] if attempt.source else None,
+                "spec_contract": spec.contract,
+                "events": [
+                    {"sequence": e.sequence, "kind": e.kind, "details": e.details}
+                    for e in db.scalars(
+                        select(DeliveryEvent)
+                        .where(DeliveryEvent.attempt_id == attempt.id)
+                        .order_by(DeliveryEvent.sequence)
+                    )
+                ],
                 "artifact_id": str(artifact.id) if artifact else None,
                 "artifact_sha256": artifact.sha256 if artifact else None,
             }
@@ -67,6 +84,8 @@ def persisted_audit(engine, spec_id):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--spec", required=True, type=UUID)
+    parser.add_argument("--csv", action="store_true")
+    parser.add_argument("--audit-only", action="store_true")
     outcome = parser.add_mutually_exclusive_group()
     outcome.add_argument(
         "--withhold-qa", action="store_true", help="Test-only publication fault after actual QA"
@@ -82,6 +101,9 @@ def main():
     engine = make_engine(config.database_url)
     worker_id = None
     try:
+        if args.audit_only:
+            print(json.dumps({"sql": persisted_audit(engine, args.spec), "read_only": True}))
+            return
         with phase(engine) as db:
             spec = db.get(DeliverySpec, args.spec)
             worker, token = provision(
@@ -106,8 +128,30 @@ def main():
         args_namespace = args
 
         class ControlledFailure:
-            def generate(self, spec):
+            def generate(self, spec, *, on_request=None):
+                if on_request:
+                    on_request()
                 raise AgentFailure(args.provider_failure)
+
+        class ControlledCSV(ControlledAgent):
+            def generate(self, spec, *, on_request=None):
+                from tests.csv_delivery_fixture import TASK
+
+                if (
+                    spec["checks"] != TASK["checks"]
+                    or spec["task"]["description"] != TASK["requirements"]
+                ):
+                    raise ValueError(
+                        "Controlled CSV source requires the exact frozen task and checks."
+                    )
+                if on_request:
+                    on_request()
+                return CodeBundle(
+                    main_py=(
+                        Path(__file__).parent / "fixtures/csv_summary_controlled.py"
+                    ).read_text(),
+                    readme_md="CONTROLLED-SOURCE TESTING, not AI generation. Run python main.py with category,amount CSV on stdin. Selected examples only.",
+                ), {"provider": "controlled_test_dependency", "model": spec["model"], "attempts": 1}
 
         try:
             result = run_once(
@@ -116,7 +160,11 @@ def main():
                 token,
                 run_id,
                 task_id,
-                ControlledFailure() if args.provider_failure else ControlledAgent(),
+                ControlledFailure()
+                if args.provider_failure
+                else ControlledCSV()
+                if args.csv
+                else ControlledAgent(),
                 Runtime(os.environ.get("ORBA_TEST_DOCKER")),
             )
         except SandboxError as exc:

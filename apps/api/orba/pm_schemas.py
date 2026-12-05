@@ -67,6 +67,12 @@ class Criterion(StrictModel):
     source: Source
 
 
+STORY_STATEMENT = re.compile(
+    r"As (?:an?|the) \S.*?,? I (?:want|need) (?:to )?\S.*?,? so (?:that|I can|we can) \S.*",
+    re.DOTALL | re.IGNORECASE,
+)
+
+
 class Story(StrictModel):
     key: Key
     title: Label
@@ -80,7 +86,10 @@ class Story(StrictModel):
 
     @model_validator(mode="after")
     def statement_format(self):
-        if not re.fullmatch(r"As an? .+, I want .+, so that .+", self.statement, re.DOTALL):
+        # Keep the user/capability/benefit structure, but accept ordinary model
+        # phrasing ("As the owner", a missing comma, "I need", "so I can").
+        # A strict literal match rejected otherwise valid generated plans.
+        if not STORY_STATEMENT.fullmatch(self.statement.strip()):
             raise ValueError("Use 'As a [user], I want [capability], so that [benefit]'.")
         return self
 

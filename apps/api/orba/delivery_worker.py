@@ -3,10 +3,20 @@
 import threading
 from uuid import UUID, uuid4
 
-from orba.delivery_contract import CheckCase
+from fastapi import HTTPException
+
+from orba.delivery_contract import CheckCase, CodeBundle
 from orba.delivery_sandbox import SandboxError
-from orba.delivery_service import make_archive, owned, publish_step, record_failure, reserve
+from orba.delivery_service import (
+    make_archive,
+    observe_step,
+    owned,
+    publish_step,
+    record_failure,
+    reserve,
+)
 from orba.implementation_agent import AgentFailure
+from orba.pm_errors import PMError
 from orba.scheduler_schemas import Claim, Heartbeat, LeaseOperation
 from orba.scheduler_service import claim, lease_operation, publication_guard, tick, worker_me
 from orba.transactions import phase
@@ -74,14 +84,32 @@ def run_once(engine, policy, token, run_id, task_id, agent, sandbox, *, stop=Non
                 admission_task=task,
             )
 
+    def observe(kind, details):
+        observe_step(engine, policy, token, lease_id, attempt_id, kind, details)
+
     try:
         if ownership_lost.is_set():
             raise SandboxError("ownership_lost")
-        bundle, provider = agent.generate(spec)
+        origin = getattr(agent, "source_kind", "unclassified")
+        bundle, provider = agent.generate(
+            spec,
+            on_request=lambda: observe(
+                "generation_requested", {"source_kind": origin, "boundary": "adapter_invocation"}
+            ),
+        )
+        bundle = CodeBundle.model_validate(bundle.model_dump())
         if ownership_lost.is_set():
             raise SandboxError("ownership_lost")
         publish_step(
-            engine, policy, token, lease_id, attempt_id, "code_received", provider=provider
+            engine,
+            policy,
+            token,
+            lease_id,
+            attempt_id,
+            "code_received",
+            provider=provider,
+            bundle=bundle,
+            origin=origin,
         )
         publish_step(engine, policy, token, lease_id, attempt_id, "qa_running")
         report = sandbox.verify(
@@ -89,8 +117,13 @@ def run_once(engine, policy, token, run_id, task_id, agent, sandbox, *, stop=Non
             [CheckCase.model_validate(c) for c in spec["checks"]],
             stop=ownership_lost,
             authorize=authorize,
+            observe=observe,
         )
-        archive = make_archive(bundle, spec, attempt_id, report)
+        archive = (
+            make_archive(bundle, spec, attempt_id, report, origin=origin)
+            if report.all_checks_passed
+            else None
+        )
         publish_step(
             engine,
             policy,
@@ -108,15 +141,16 @@ def run_once(engine, policy, token, run_id, task_id, agent, sandbox, *, stop=Non
             "broader_acceptance": "unassessed",
         }
     except BaseException as exc:
-        code = (
-            str(exc)
-            if isinstance(exc, AgentFailure)
-            else (
-                "sandbox_failed"
-                if isinstance(exc, SandboxError) and str(exc) != "ownership_lost"
-                else "ownership_lost"
-            )
-        )
+        if isinstance(exc, AgentFailure):
+            code = str(exc)
+        elif isinstance(exc, (HTTPException, PMError)):
+            code = "ownership_lost"
+        elif isinstance(exc, SandboxError):
+            code = "ownership_lost" if str(exc) == "ownership_lost" else "sandbox_failed"
+        elif isinstance(exc, (ValueError, TypeError, AttributeError)):
+            code = "verification_evidence_invalid"
+        else:
+            code = "worker_interrupted"
         record_failure(engine, policy, attempt_id, code)
         raise
     finally:

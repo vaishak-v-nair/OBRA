@@ -10,7 +10,13 @@ from uuid import uuid4
 from fastapi import HTTPException
 from sqlalchemy import func, select
 
-from orba.delivery_contract import DeliveryInput, content_hash
+from orba.delivery_contract import DeliveryInput, ProviderEvidence, content_hash
+from orba.delivery_evidence import (
+    accepted_source,
+    source_bundle,
+    validate_observations,
+    validate_qa,
+)
 from orba.delivery_models import DeliveryArtifact, DeliveryAttempt, DeliveryEvent, DeliverySpec
 from orba.models import User, WorkspaceMember
 from orba.orchestration_models import OrchestrationTask
@@ -35,6 +41,13 @@ def spec_for_task(db, task_id):
 def execution_observation(db, run_id):
     """False = no execution stage recorded; None = outcome not independently known."""
     attempts = db.scalars(select(DeliveryAttempt).where(DeliveryAttempt.run_id == run_id)).all()
+    if db.scalar(
+        select(DeliveryEvent.id)
+        .join(DeliveryAttempt)
+        .where(DeliveryAttempt.run_id == run_id, DeliveryEvent.kind == "execution_started")
+        .limit(1)
+    ):
+        return True
     if any(
         row.qa and any(r.get("container_started") is True for r in row.qa.get("results", []))
         for row in attempts
@@ -169,6 +182,13 @@ def approve(engine, policy, project_id, run_id, actor, session_id, payload: Deli
             "prompt_version": "implementation-cli-v1",
             "prompt_hash": PROMPT_HASH,
             "image": IMAGE,
+            "generation_limits": {
+                "requests": 1,
+                "input_token_bound": 8192,
+                "output_tokens": 6000,
+                "envelope_seconds": 45,
+                "retries": 0,
+            },
         }
         row = DeliverySpec(
             id=ident,
@@ -199,6 +219,47 @@ def read_spec(db, spec, download_days=30):
         if attempt
         else None
     )
+    events = (
+        db.scalars(
+            select(DeliveryEvent)
+            .where(DeliveryEvent.attempt_id == attempt.id)
+            .order_by(DeliveryEvent.sequence)
+        ).all()
+        if attempt
+        else []
+    )
+    artifact_valid = artifact_is_verified(spec, attempt, artifact, events)
+    source_valid = False
+    qa_view = None
+    if attempt and attempt.source:
+        try:
+            source_bundle(attempt.source)
+            source_valid = True
+        except (ValueError, TypeError, KeyError):
+            pass
+    if attempt and source_valid and attempt.qa:
+        try:
+            qa_view = validate_qa(attempt.qa, spec.contract, attempt.source).model_dump(mode="json")
+        except (ValueError, TypeError, KeyError, AttributeError):
+            pass
+    facts = {
+        "source_accepted": source_valid,
+        "generation_requested": any(e.kind == "generation_requested" for e in events),
+        "files_materialized": any(e.kind == "files_materialized" for e in events),
+        "execution_started": any(e.kind == "execution_started" for e in events),
+        "execution_finished": any(e.kind == "execution_finished" for e in events),
+        "qa_completed": any(e.kind == "qa_completed" for e in events),
+        "artifact_verified": artifact_valid,
+        "download_verified": artifact_valid
+        and any(
+            e.kind == "download_verified"
+            and isinstance(e.details, dict)
+            and e.details.get("observer") == "authenticated_browser_report"
+            and e.details.get("sha256") == artifact.sha256
+            and e.details.get("artifact_id") == str(artifact.id)
+            for e in events
+        ),
+    }
     return {
         "id": str(spec.id),
         "request_id": str(spec.request_id),
@@ -206,27 +267,38 @@ def read_spec(db, spec, download_days=30):
         "contract": spec.contract,
         "attempt": {
             "id": str(attempt.id),
+            "worker": {
+                "id": str(attempt.worker_id),
+                "lease_id": str(attempt.lease_id),
+                "fence_epoch": attempt.fence_epoch,
+            },
             "state": attempt.state,
             "error_code": attempt.error_code,
             "provider": attempt.provider,
-            "qa": attempt.qa,
+            "qa": qa_view,
+            "source": {"origin": attempt.source["origin"], "hashes": attempt.source["hashes"]}
+            if source_valid
+            else None,
+            "facts": facts,
+            "evidence_status": "complete" if artifact_valid else "not_verified",
             "events": [
-                {"sequence": e.sequence, "kind": e.kind, "occurred_at": e.occurred_at.isoformat()}
-                for e in db.scalars(
-                    select(DeliveryEvent)
-                    .where(DeliveryEvent.attempt_id == attempt.id)
-                    .order_by(DeliveryEvent.sequence)
-                )
+                {
+                    "sequence": e.sequence,
+                    "kind": e.kind,
+                    "occurred_at": e.occurred_at.isoformat(),
+                    "details": e.details,
+                }
+                for e in events
             ],
-            "artifact_id": str(artifact.id) if artifact else None,
-            "artifact_sha256": artifact.sha256 if artifact else None,
+            "artifact_id": str(artifact.id) if artifact_valid else None,
+            "artifact_sha256": artifact.sha256 if artifact_valid else None,
             "artifact_download_expires_at": (
                 artifact.created_at + timedelta(days=download_days)
             ).isoformat()
-            if artifact
+            if artifact_valid
             else None,
             "artifact_download_available": bool(
-                artifact and db_now(db) < artifact.created_at + timedelta(days=download_days)
+                artifact_valid and db_now(db) < artifact.created_at + timedelta(days=download_days)
             ),
         }
         if attempt
@@ -258,7 +330,11 @@ def owned(db, policy, token, lease_id):
     return lease, run, task
 
 
-def add_event(db, attempt, state):
+def add_event(db, attempt, state, *, details=None, observation=False):
+    # Set the state before a query can autoflush its accompanying source write.
+    if not observation:
+        attempt.state = state
+        attempt.updated_at = db_now(db)
     sequence = (
         db.scalar(
             select(func.count())
@@ -268,9 +344,42 @@ def add_event(db, attempt, state):
         + 1
     )
     db.add(
-        DeliveryEvent(attempt_id=attempt.id, sequence=sequence, kind=state, occurred_at=db_now(db))
+        DeliveryEvent(
+            attempt_id=attempt.id,
+            sequence=sequence,
+            kind=state,
+            details=details,
+            occurred_at=db_now(db),
+        )
     )
-    attempt.state, attempt.updated_at = state, db_now(db)
+
+
+def observe_step(engine, policy, token, lease_id, attempt_id, kind, details):
+    allowed = {
+        "generation_requested": "provider_reserved",
+        "files_materialized": "qa_running",
+        "execution_started": "qa_running",
+        "execution_finished": "qa_running",
+    }
+    with phase(engine) as db:
+        lease, run, task = owned(db, policy, token, lease_id)
+        attempt = db.get(DeliveryAttempt, attempt_id)
+        if (
+            not attempt
+            or attempt.lease_id != lease.id
+            or kind not in allowed
+            or attempt.state != allowed[kind]
+        ):
+            raise ValueError("Observation does not belong to the current execution phase.")
+        add_event(db, attempt, kind, details=details, observation=True)
+        publication_guard(
+            db,
+            token,
+            run=run,
+            capability=task.definition["category"],
+            ownership_deadline=lease.expires_at,
+            admission_task=task,
+        )
 
 
 def reserve(engine, policy, token, lease_id):
@@ -315,7 +424,18 @@ def reserve(engine, policy, token, lease_id):
 
 
 def publish_step(
-    engine, policy, token, lease_id, attempt_id, state, *, provider=None, qa=None, archive=None
+    engine,
+    policy,
+    token,
+    lease_id,
+    attempt_id,
+    state,
+    *,
+    provider=None,
+    qa=None,
+    archive=None,
+    bundle=None,
+    origin=None,
 ):
     # Called by trusted local worker code only; never exposed as an HTTP write.
     with phase(engine) as db:
@@ -334,13 +454,62 @@ def publish_step(
             conflict(
                 "delivery_transition_conflict", "The saved attempt cannot accept this transition."
             )
-        if provider is not None:
+        spec = spec_for_task(db, task.id)
+        if state == "code_received":
+            if (
+                bundle is None
+                or not isinstance(provider, dict)
+                or provider.get("model") != spec.contract["model"]
+            ):
+                raise ValueError("Accepted files and exact provider binding are required.")
+            provider = ProviderEvidence.model_validate(provider).model_dump(mode="json")
+            if (origin == "gemini_response") != (provider["provider"] == "google-gemini"):
+                raise ValueError("Source provenance and provider disagree.")
+            attempt.source = accepted_source(bundle, origin)
             attempt.provider = provider
-        if qa is not None:
-            attempt.qa = qa.model_dump(mode="json")
-        if archive is not None:
-            if qa is None or (state == "checks_passed") != qa.all_checks_passed:
+        elif bundle is not None or provider is not None:
+            raise ValueError("Accepted source and provider provenance cannot be overwritten.")
+        source_bundle(attempt.source)
+        if state in {"checks_passed", "checks_failed"}:
+            report = validate_qa(qa, spec.contract, attempt.source)
+            events = db.scalars(
+                select(DeliveryEvent)
+                .where(DeliveryEvent.attempt_id == attempt.id)
+                .order_by(DeliveryEvent.sequence)
+            ).all()
+            validate_observations(events, report, attempt.source)
+            if (state == "checks_passed") != report.all_checks_passed:
                 raise ValueError("Independent QA result must agree with artifact state.")
+            if report.all_checks_passed:
+                expected = make_archive(
+                    source_bundle(attempt.source),
+                    spec.contract,
+                    attempt.id,
+                    report,
+                    origin=attempt.source["origin"],
+                )
+                if archive is None or archive != expected:
+                    raise ValueError(
+                        "Artifact differs from the exact source and QA that were verified."
+                    )
+            elif archive is not None:
+                raise ValueError("Failed QA cannot publish a deliverable artifact.")
+            attempt.qa = report.model_dump(mode="json")
+            add_event(
+                db,
+                attempt,
+                "qa_completed",
+                details={
+                    "checks": len(report.results),
+                    "assertions": 2 * len(report.results),
+                    "checks_sha256": report.checks_sha256,
+                    "all_checks_passed": report.all_checks_passed,
+                },
+                observation=True,
+            )
+        elif qa is not None or archive is not None:
+            raise ValueError("QA and artifacts require the independent terminal checks.")
+        if archive is not None:
             db.add(
                 DeliveryArtifact(
                     attempt_id=attempt.id, sha256=hashlib.sha256(archive).hexdigest(), body=archive
@@ -366,6 +535,9 @@ def record_failure(engine, policy, attempt_id, error_code):
         "sandbox_failed",
         "ownership_lost",
         "worker_interrupted",
+        "verification_evidence_invalid",
+        "provider_http_504",
+        "provider_authentication_failed",
     }
     with phase(engine) as db:
         coordination(db, policy)
@@ -388,13 +560,20 @@ def record_failure(engine, policy, attempt_id, error_code):
             )
 
 
-def make_archive(bundle, spec, attempt_id, report):
+def make_archive(bundle, spec, attempt_id, report, *, origin):
+    report = validate_qa(report, spec, accepted_source(bundle, origin))
+    if not report.all_checks_passed:
+        raise ValueError("Failed verification cannot create a deliverable ZIP.")
     output = io.BytesIO()
     files = bundle.files() | {
         "orba-manifest.json": json.dumps(
             {
                 "spec_hash": content_hash(spec),
                 "attempt_id": str(attempt_id),
+                "spec_id": spec["id"],
+                "task_id": spec["task_id"],
+                "source_hashes": report.source_hashes,
+                "source_origin": origin,
                 "source_snapshot": spec["snapshot_hash"],
                 "approved_checks": spec["checks"],
                 "model": spec["model"],
@@ -414,3 +593,27 @@ def make_archive(bundle, spec, attempt_id, report):
             info.compress_type = zipfile.ZIP_DEFLATED
             archive.writestr(info, value.encode("utf-8"))
     return output.getvalue()
+
+
+def artifact_is_verified(spec, attempt, artifact, events):
+    """Fail closed on missing/legacy evidence; do not rewrite historical states."""
+    if not attempt or attempt.state != "checks_passed" or not artifact:
+        return False
+    try:
+        if content_hash(spec.contract) != spec.spec_hash:
+            return False
+        report = validate_qa(attempt.qa, spec.contract, attempt.source)
+        validate_observations(events, report, attempt.source, terminal="checks_passed")
+        expected = make_archive(
+            source_bundle(attempt.source),
+            spec.contract,
+            attempt.id,
+            report,
+            origin=attempt.source["origin"],
+        )
+        return (
+            bytes(artifact.body) == expected
+            and hashlib.sha256(expected).hexdigest() == artifact.sha256
+        )
+    except (ValueError, TypeError, KeyError, AttributeError):
+        return False

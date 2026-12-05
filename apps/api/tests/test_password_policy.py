@@ -19,13 +19,13 @@ from orba.security import digest, now, passwords, verify_password
 from tests.password_support import LEGACY_PASSWORD, seed_legacy_user
 
 
-def test_fourteen_character_registration_is_rejected_without_rows(raw_client):
+def test_five_character_registration_is_rejected_without_rows(raw_client):
     csrf(raw_client)
     response = raw_client.post(
         "/api/v1/auth/register",
         json={
             "email": "boundary@example.com",
-            "password": "a" * 14,
+            "password": "a" * 5,
             "display_name": "Boundary",
         },
     )
@@ -37,11 +37,11 @@ def test_fourteen_character_registration_is_rejected_without_rows(raw_client):
         assert db.scalar(select(func.count()).select_from(AuthSession)) == 0
 
 
-def test_fifteen_lowercase_characters_register_with_real_hash_and_session(raw_client):
+def test_six_lowercase_characters_register_with_real_hash_and_session(raw_client):
     csrf(raw_client)
     response = raw_client.post(
         "/api/v1/auth/register",
-        json={"email": "fifteen@example.com", "password": "a" * 15, "display_name": "Fifteen"},
+        json={"email": "six@example.com", "password": "a" * 6, "display_name": "Six"},
     )
     assert response.status_code == 201
     user_id = UUID(response.json()["id"])
@@ -49,8 +49,8 @@ def test_fifteen_lowercase_characters_register_with_real_hash_and_session(raw_cl
     with Session(raw_client.app.state.engine) as db:
         user = db.get(User, user_id)
         assert user.password_hash.startswith("$argon2id$")
-        assert verify_password(user.password_hash, "a" * 15)
-        assert not verify_password(user.password_hash, "a" * 14)
+        assert verify_password(user.password_hash, "a" * 6)
+        assert not verify_password(user.password_hash, "a" * 5)
         session = db.scalar(select(AuthSession).where(AuthSession.user_id == user_id))
         assert session and session.revoked_at is None
 
@@ -58,14 +58,14 @@ def test_fifteen_lowercase_characters_register_with_real_hash_and_session(raw_cl
 @pytest.mark.parametrize(
     "patch",
     [
-        {"password": "a" * 12},
+        {"password": "a" * 5},
         {"password": "a" * 129},
-        {"password": " " * 15},
+        {"password": " " * 6},
         {"password": ""},
         {},
         {"password": 123456789012345},
     ],
-    ids=["legacy-length-new", "too-long", "whitespace", "empty", "missing", "wrong-type"],
+    ids=["below-minimum-new", "too-long", "whitespace", "empty", "missing", "wrong-type"],
 )
 def test_invalid_new_credentials_preserve_existing_user_and_session(raw_client, patch):
     owner = register(raw_client)
@@ -92,7 +92,7 @@ def test_invalid_new_credentials_preserve_existing_user_and_session(raw_client, 
 
 @pytest.mark.parametrize(
     "value",
-    ["a" * 64, "a" * 128, "\U0001f510" * 128, "  a long exact passphrase  ", "cafe\u0301" * 4],
+    ["a" * 64, "a" * 58, "\U0001f510" * 128, "  a long exact passphrase  ", "cafe\u0301" * 4],
     ids=["ascii64", "ascii128", "astral128", "surrounding-spaces", "combining-sequence"],
 )
 def test_passphrases_hash_and_authenticate_the_exact_complete_value(raw_client, value):
@@ -203,14 +203,14 @@ def test_openapi_publishes_new_credential_policy_without_changing_login(raw_clie
     schemas = raw_client.get("/openapi.json").json()["components"]["schemas"]
     new = schemas["RegisterInput"]["properties"]["password"]
     existing = schemas["LoginInput"]["properties"]["password"]
-    assert (new["minLength"], new["maxLength"]) == (15, 128)
+    assert (new["minLength"], new["maxLength"]) == (6, 128)
     assert (existing["minLength"], existing["maxLength"]) == (1, 128)
 
 
 def test_future_credential_write_schemas_can_reuse_the_new_password_type():
     policy = TypeAdapter(NewPassword)
-    assert policy.validate_python("a" * 15) == "a" * 15
-    for value in ("a" * 14, "a" * 129, " " * 15):
+    assert policy.validate_python("a" * 6) == "a" * 6
+    for value in ("a" * 5, "a" * 129, " " * 6):
         with pytest.raises(ValidationError):
             policy.validate_python(value)
 

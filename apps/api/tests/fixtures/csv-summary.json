@@ -1,0 +1,12 @@
+{
+  "title": "Summarize a small synthetic CSV using a Python CLI",
+  "profile": "python_cli_stdio_v1",
+  "requirements": "Read UTF-8 CSV from stdin with the exact header category,amount. Accept at most 1000 data rows. Trim category whitespace; require a nonempty category of at most 80 characters. Accept nonnegative decimal amounts of at most 9 integral digits and at most 2 fractional digits. Emit one compact JSON line with sorted keys: categories maps each category to its sum formatted with 2 decimals; rows counts data rows; total is formatted with 2 decimals. A header-only file is valid. Reject missing/wrong headers, malformed quoting/rows or invalid amounts with exactly ERROR: invalid CSV on stdout followed by a newline and exit 2. Use Python 3.12 standard library only, main.py and README.md, no files/network/dependencies. The five frozen examples are independent selected checks; broader task acceptance remains unassessed.",
+  "checks": [
+    {"name":"aggregate categories","stdin":"category,amount\nfood,10.50\nfood,2.00\ntravel,3\n","stdout":"{\"categories\":{\"food\":\"12.50\",\"travel\":\"3.00\"},\"rows\":3,\"total\":\"15.50\"}\n","exit_code":0},
+    {"name":"header only","stdin":"category,amount\n","stdout":"{\"categories\":{},\"rows\":0,\"total\":\"0.00\"}\n","exit_code":0},
+    {"name":"quoted category","stdin":"category,amount\n\"office,supplies\",1.20\n","stdout":"{\"categories\":{\"office,supplies\":\"1.20\"},\"rows\":1,\"total\":\"1.20\"}\n","exit_code":0},
+    {"name":"invalid amount","stdin":"category,amount\nfood,nope\n","stdout":"ERROR: invalid CSV\n","exit_code":2},
+    {"name":"wrong header","stdin":"name,value\nfood,1\n","stdout":"ERROR: invalid CSV\n","exit_code":2}
+  ]
+}

@@ -16,7 +16,16 @@ from dataclasses import dataclass
 from datetime import datetime
 from uuid import uuid4
 
-from orba.delivery_contract import IMAGE, CheckResult, CodeBundle, QAReport
+from orba.delivery_contract import (
+    IMAGE,
+    CheckResult,
+    CodeBundle,
+    ExecutionEvidence,
+    MaterializationEvidence,
+    QAReport,
+    content_hash,
+)
+from orba.delivery_evidence import execution_start, hashes
 
 # stdin is an envelope consumed by trusted code BEFORE the untrusted program.
 # The host compares stdout and Docker's real process exit, never a program verdict.
@@ -24,8 +33,10 @@ BOOTSTRAP = """import os,sys,json,hashlib
 p=json.load(sys.stdin)
 for name,text in p['files'].items():
  with open('/workspace/'+name,'x',encoding='utf-8',newline='') as f:f.write(text)
+actual={n:hashlib.sha256(open('/workspace/'+n,'rb').read()).hexdigest() for n in p['files']}
+if actual!=p['hashes']:sys.exit(125)
 if p['mode']=='materialize':
- print(json.dumps({n:hashlib.sha256(open('/workspace/'+n,'rb').read()).hexdigest() for n in p['files']},sort_keys=True));sys.exit(0)
+ print(json.dumps(actual,sort_keys=True));sys.exit(0)
 with open('/workspace/input','wb') as f:f.write(p['stdin'].encode('utf-8'))
 fd=os.open('/workspace/input',os.O_RDONLY);os.dup2(fd,0);os.close(fd)
 os.execv(sys.executable,[sys.executable,'-I','-S','/workspace/main.py'])
@@ -44,6 +55,7 @@ class ProcessResult:
     duration_ms: int
     outcome: str
     native_exit_code: int | None = None
+    evidence: dict | None = None
 
 
 def bounded_process(argv, payload=b"", *, timeout=8, output_limit=32768, stop=None):
@@ -226,6 +238,7 @@ class DockerSandbox:
             payload = json.dumps(
                 {
                     "files": bundle.files(),
+                    "hashes": hashes(bundle),
                     "mode": "materialize" if materialize else "run",
                     "stdin": stdin,
                 },
@@ -269,13 +282,26 @@ class DockerSandbox:
             elif result.outcome not in {"timeout", "output_limit"}:
                 raise SandboxError("container_attachment_failed")
             result.exit_code = exit_code if value["Running"] is False else None
+            result.evidence = {
+                "container_id": container_id,
+                "started_at": started.isoformat(),
+                "finished_at": datetime.fromisoformat(value["FinishedAt"]).isoformat()
+                if value["Running"] is False
+                else None,
+                "source_hashes": hashes(bundle),
+                "stdin_sha256": sha(stdin.encode("utf-8")),
+                "command": ["python", "-I", "-S", "/workspace/main.py"],
+                "transport_outcome": result.outcome,
+                "transport_exit_code": result.native_exit_code,
+            }
             return result
         finally:
             removed = self.command(["rm", "--force", container_id])
             if removed.exit_code:
                 raise SandboxError("container_cleanup_failed")
 
-    def verify(self, bundle: CodeBundle, checks, *, stop=None, authorize=None):
+    def verify(self, bundle: CodeBundle, checks, *, stop=None, authorize=None, observe=None):
+        bundle = CodeBundle.model_validate(bundle.model_dump())
         expected_hashes = {name: sha(text.encode("utf-8")) for name, text in bundle.files().items()}
         materialized = self.run(bundle, materialize=True, stop=stop, authorize=authorize)
         try:
@@ -288,6 +314,15 @@ class DockerSandbox:
             or actual_hashes != expected_hashes
         ):
             raise SandboxError("source_hash_mismatch")
+        materialization = MaterializationEvidence(
+            container_id=materialized.evidence["container_id"],
+            source_hashes=actual_hashes,
+            started_at=materialized.evidence["started_at"],
+            finished_at=materialized.evidence["finished_at"],
+            exit_code=materialized.exit_code,
+        )
+        if observe:
+            observe("files_materialized", materialization.model_dump(mode="json"))
         results = []
         for case in checks:
             if stop is not None and stop.is_set():
@@ -310,10 +345,17 @@ class DockerSandbox:
                     stderr_sha256=sha(result.stderr),
                     duration_ms=result.duration_ms,
                     container_started=True,
+                    execution=ExecutionEvidence.model_validate(result.evidence),
                 )
             )
+            if observe:
+                observe("execution_started", execution_start(results[-1]))
+                if results[-1].execution.finished_at is not None:
+                    observe("execution_finished", results[-1].model_dump(mode="json"))
         return QAReport(
             all_checks_passed=all(r.status == "passed" for r in results),
             results=results,
             source_hashes=actual_hashes,
+            checks_sha256=content_hash([c.model_dump() for c in checks]),
+            materialization=materialization,
         )

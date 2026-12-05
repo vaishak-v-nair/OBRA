@@ -160,3 +160,33 @@ def test_human_edit_provenance_and_blocker_disposition_are_server_owned():
     removed.confirmations = []
     with pytest.raises(ValueError, match="Resolve or defer"):
         attribute_edits(original, removed, actor, "2026-10-19T00:00:00Z")
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "As a baker, I want to log usage, so that I know my stock.",
+        "As the bakery owner, I want a low-stock warning so that I can reorder in time.",
+        "As an owner I need daily totals, so I can plan orders.",
+    ],
+)
+def test_story_statement_accepts_ordinary_phrasing(statement):
+    value = unit_output().model_dump(mode="json")
+    value["epics"][0]["stories"][0]["statement"] = statement
+    ProductDocument.model_validate(value)
+
+
+@pytest.mark.parametrize(
+    "statement",
+    [
+        "It should work perfectly",
+        "As a baker, log usage.",
+        "I want to log usage so that I know my stock.",
+        "As a baker, I want to log usage.",
+    ],
+)
+def test_story_statement_still_requires_user_capability_and_benefit(statement):
+    value = unit_output().model_dump(mode="json")
+    value["epics"][0]["stories"][0]["statement"] = statement
+    with pytest.raises(ValidationError):
+        ProductDocument.model_validate(value)

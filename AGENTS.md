@@ -1,5 +1,10 @@
 ## Product Delivery Reset authority (2026-11-09)
 
+Owner update (2026-12-05): new passwords use 6–128 Unicode code points. This
+supersedes the older 15-character minimum below for this worktree. Keep API,
+signup validation and help text consistent. Preserve whitespace-only rejection,
+exact unnormalized values, existing login bounds, credentials and historical evidence.
+
 The owner authorizes local vertical-slice implementation of a real Implementation Agent, isolated execution, independent QA and artifact delivery. This supersedes older stage prohibitions below for this worktree only. Stage05C stays PARTIAL; do not run another Stage05C diagnostic substage. Preserve the original checkout, all evidence, exclusions and credentials. No paid AI requests, Git pushes, external deployment, destructive operations or real-account credential rotation without explicit authorization. Use focused tests while developing; distinguish controlled fixtures from real agent execution. Codex coding is not proof ORBA coded anything.
 
 # ORBA engineering contract

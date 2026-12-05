@@ -27,7 +27,7 @@ test("chat creates a real project, survives reload, and appears in Projects", as
   const title = description.split("\n")[0];
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "What would you like to build today?" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Attachments coming in a later stage" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Attach project files", exact: true })).toBeEnabled();
   await page.getByLabel("Project description", { exact: true }).fill(description);
   const save = page.waitForResponse((response) => response.url().endsWith("/api/v1/projects") && response.request().method() === "POST");
   await page.getByRole("button", { name: "Create project", exact: true }).click();

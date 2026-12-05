@@ -4,7 +4,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from pydantic import AliasChoices, Field, SecretStr, field_validator, model_validator
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, DotEnvSettingsSource, SettingsConfigDict, SettingsError
 
 from orba.pm_models_policy import ThinkingLevel, validate_model_configuration
 
@@ -139,8 +139,33 @@ class Settings(BaseSettings):
             return values
 
         sources = (init_settings, protected_files, env_settings)
-        if os.environ.get("ORBA_DEPLOYMENT_MODE") == "private_alpha":
+        initial = init_settings.init_kwargs
+        mode = initial.get(
+            "ORBA_DEPLOYMENT_MODE",
+            initial.get("deployment_mode", os.environ.get("ORBA_DEPLOYMENT_MODE", "local")),
+        )
+        runtime_file = os.environ.get("ORBA_RUNTIME_ENV_FILE")
+        if runtime_file is not None and mode != "local":
+            raise ValueError("An explicit runtime env file is supported only in local mode.")
+        if mode == "private_alpha":
             return sources  # No accidental checkout .env inheritance in deployment.
+        if runtime_file is not None and dotenv_settings.env_file is not None:
+            # Opt-in selection replaces checkout dotenv discovery. Explicit
+            # _env_file=None still disables all dotenv input for guarded callers.
+            try:
+                selected = Path(runtime_file)
+                if not selected.is_absolute() or selected.anchor.startswith("\\\\"):
+                    raise ValueError
+                selected = selected.resolve(strict=True)
+                if not selected.is_file() or selected.anchor.startswith("\\\\"):
+                    raise ValueError
+                dotenv_settings = DotEnvSettingsSource(
+                    settings_cls, env_file=selected, env_file_encoding="utf-8-sig"
+                )
+            except (OSError, RuntimeError, UnicodeError, ValueError, SettingsError):
+                raise ValueError(
+                    "The selected local runtime env file must be a readable absolute local file."
+                ) from None
         return (*sources, dotenv_settings, file_secret_settings)
 
     @model_validator(mode="after")
@@ -148,6 +173,8 @@ class Settings(BaseSettings):
         if self.deployment_mode not in {"local", "private_alpha"}:
             raise ValueError("Unsupported deployment mode.")
         if self.deployment_mode == "private_alpha":
+            if os.environ.get("ORBA_RUNTIME_ENV_FILE") is not None:
+                raise ValueError("An explicit runtime env file is supported only in local mode.")
             from sqlalchemy.engine import make_url
 
             origin = urlsplit(self.web_origin)

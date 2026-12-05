@@ -28,19 +28,19 @@ export function SchedulerStatus({ run, executionTasks = [] }: { run: RunDetail; 
   return <section className="scheduler-status" aria-label="Scheduling and handoffs">
     <h3>Scheduling and handoffs</h3>
     <p>Leases establish temporary ownership. Acknowledgment confirms receipt; no engineering execution or completion has been verified.</p>
-    {loading && <p role="status">Loading saved scheduling stateâ€¦</p>}
+    {loading && <p role="status">Loading saved scheduling state…</p>}
     {error && <p role="alert">{error}{saved ? " The last observed data remains below; refresh to confirm current ownership." : ""}</p>}
     <Button variant="outline" disabled={loading} onClick={() => { if (life.current) void load(life.current.signal); }}>Refresh scheduling state</Button>
     {saved && <>
-      <p>{saved.last_tick_at ? <>Last recorded scheduler tick: <time dateTime={saved.last_tick_at}>{new Date(saved.last_tick_at).toLocaleString()}</time> Â· tick {saved.tick_count}. This timestamp does not prove the process is still running.</> : "No scheduler tick has been recorded. The local operator can start the scheduler and provision a scoped protocol worker."}</p>
+      <p>{saved.last_tick_at ? <>Last recorded scheduler tick: <time dateTime={saved.last_tick_at}>{new Date(saved.last_tick_at).toLocaleString()}</time> · tick {saved.tick_count}. This timestamp does not prove the process is still running.</> : "No scheduler tick has been recorded. The local operator can start the scheduler and provision a scoped protocol worker."}</p>
       <ul className="scheduler-tasks">{run.tasks.map(task => {
         const dispatch = saved.dispatches.find(item => item.task_id === task.id);
         const lease = dispatch?.leases.at(-1);
         return <li key={task.id} data-testid="dispatch-task" data-task-id={task.id}>
           <h4>{task.definition.title}</h4>
-          <p>{dispatch ? `Dispatch: ${label(dispatch.state)}` : task.eligibility === "eligible" ? "Eligible root Â· not queued" : "Waiting for prerequisites to complete with verified evidence"}</p>
-          {dispatch && <p>Capability: {dispatch.required_capability} Â· attempts {dispatch.attempts} Â· fencing epoch {dispatch.fence_epoch}</p>}
-          {lease && <details><summary>{dispatch?.worker_name ?? "Registered worker"} Â· {label(lease.state)}</summary><p>Lease ID: {lease.id}</p><p>Worker ID: {lease.worker_id}</p><p>Lease expires: <time dateTime={lease.expires_at}>{new Date(lease.expires_at).toLocaleString()}</time></p><p>{lease.acknowledged_at ? executionTasks.includes(task.id) ? "Worker handoff acknowledged. Actual sandbox checks are recorded in the delivery panel." : "Worker handoff acknowledged. No execution is certified by this receipt." : "Handoff is available. Receipt has not been acknowledged."}</p>{lease.last_heartbeat_at && <p>Last accepted heartbeat: {new Date(lease.last_heartbeat_at).toLocaleString()}. A heartbeat is not useful-work evidence.</p>}</details>}
+          <p>{dispatch ? `Dispatch: ${label(dispatch.state)}` : task.eligibility === "eligible" ? "Eligible root · not queued" : "Waiting for prerequisites to complete with verified evidence"}</p>
+          {dispatch && <p>Capability: {dispatch.required_capability} · attempts {dispatch.attempts} · fencing epoch {dispatch.fence_epoch}</p>}
+          {lease && <details><summary>{dispatch?.worker_name ?? "Registered worker"} · {label(lease.state)}</summary><p>Lease ID: {lease.id}</p><p>Worker ID: {lease.worker_id}</p><p>Lease expires: <time dateTime={lease.expires_at}>{new Date(lease.expires_at).toLocaleString()}</time></p><p>{lease.acknowledged_at ? executionTasks.includes(task.id) ? "Worker handoff acknowledged. Actual sandbox checks are recorded in the delivery panel." : "Worker handoff acknowledged. No execution is certified by this receipt." : "Handoff is available. Receipt has not been acknowledged."}</p>{lease.last_heartbeat_at && <p>Last accepted heartbeat: {new Date(lease.last_heartbeat_at).toLocaleString()}. A heartbeat is not useful-work evidence.</p>}</details>}
           {dispatch?.state === "needs_reconciliation" && <p className="architect-warning">Worker ownership ended after acknowledgment. Manual reconciliation is required before safe redispatch.</p>}
           {dispatch?.state === "exhausted" && <p>Unacknowledged claim attempts exhausted. Ask the local operator to review; no task was executed.</p>}
         </li>;
